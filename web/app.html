@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b3d91">
+<title>KAIST 공지 알리미</title>
+<meta name="claude:search" content="안드로이드 앱 'KAIST 공지 알리미'의 화면입니다. 포털 공지 중 교내 근로와 유급 조교·튜터·멘토 모집만 골라 카드 목록으로 보여 주고, 누르면 공지 본문과 AI 판단 근거를 보여 줍니다. 하단 탭으로 알림 대상, 전체 공지, 설정을 오갑니다. 브라우저에서는 샘플 데이터로 미리보기됩니다.">
+
+<style>
+  :root {
+    --navy: #0b3d91; --navy-2: #14509e; --bg: #f3f5f9; --card: #ffffff; --line: #e3e7ee;
+    --text: #18202b; --sub: #5d6878; --faint: #8b95a5;
+    --work: #b45309; --work-bg: #fff4e0; --teach: #0e7a5f; --teach-bg: #e2f6ef;
+    --ok: #1a7f37; --warn: #b26a00; --bad: #cf222e;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f141b; --card: #171e28; --line: #263040; --text: #e7ecf3; --sub: #a3aebd; --faint: #7a8596;
+      --work-bg: #3a2a10; --work: #f5b54a; --teach-bg: #0f3329; --teach: #4fd1a5; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+
+  header { position: sticky; top: 0; z-index: 5; background: var(--navy); color: #fff;
+    padding: calc(env(safe-area-inset-top) + 14px) 18px 14px; display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 700; letter-spacing: -0.3px; flex: 1; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #9aa6b8; display: inline-block; }
+  .dot.ok { background: #3ddc84; } .dot.warn { background: #ffb020; } .dot.bad { background: #ff5a5f; }
+  .hbtn { padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,.12); color: #fff; font-size: 13px; }
+  .hbtn:active { background: rgba(255,255,255,.25); }
+
+  .banner { margin: 12px 14px 0; padding: 10px 12px; border-radius: 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  .banner.demo { background: #eef3ff; color: #23408e; }
+  .banner.warn { background: #fff4e0; color: #8a5300; }
+  .banner.bad { background: #ffebe9; color: #a40e26; }
+  .banner.update { background: #e2f6ef; color: #0e5a45; }
+  .banner button { margin-left: auto; font-weight: 700; color: inherit; text-decoration: underline; white-space: nowrap; }
+  @media (prefers-color-scheme: dark) { .banner.demo { background:#1b2a4a; color:#b9caff } .banner.warn{background:#3a2a10;color:#f5c26b} .banner.bad{background:#3d1518;color:#ff9a9f} .banner.update{background:#0f3329;color:#7fe0bf} }
+
+  main { padding: 8px 14px calc(env(safe-area-inset-bottom) + 84px); }
+  .chips { display: flex; gap: 8px; padding: 10px 0 6px; overflow-x: auto; }
+  .chip { padding: 6px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; color: var(--sub); white-space: nowrap; }
+  .chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 14px 12px; margin: 10px 0; position: relative; }
+  .card:active { transform: scale(.995); }
+  .card.unread::before { content: ""; position: absolute; left: -1px; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: var(--navy); }
+  .tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }
+  .tag.work { color: var(--work); background: var(--work-bg); } .tag.teach { color: var(--teach); background: var(--teach-bg); }
+  .tag.none { color: var(--faint); background: var(--bg); font-weight: 600; }
+  .title { font-size: 15.5px; font-weight: 650; margin: 7px 0 4px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .meta { font-size: 12.5px; color: var(--faint); }
+  .info { font-size: 13px; color: var(--sub); margin-top: 6px; }
+  .info b { color: var(--text); font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row .meta { margin-left: auto; }
+
+  .empty { text-align: center; color: var(--faint); padding: 60px 20px; font-size: 14px; }
+  .empty .big { font-size: 34px; margin-bottom: 8px; }
+
+  nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--card); border-top: 1px solid var(--line);
+    display: flex; padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex: 1; padding: 10px 0 12px; font-size: 12px; color: var(--faint); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  nav button .ic { font-size: 20px; line-height: 1; filter: grayscale(1); opacity: .6; }
+  nav button.on { color: var(--navy); font-weight: 700; } nav button.on .ic { filter: none; opacity: 1; }
+  @media (prefers-color-scheme: dark) { nav button.on { color: #8fb4ff; } }
+  .badge { background: var(--bad); color: #fff; border-radius: 999px; font-size: 10px; padding: 0 5px; margin-left: 3px; font-weight: 700; }
+
+  /* 상세 */
+  #detail { position: fixed; inset: 0; z-index: 10; background: var(--bg); overflow-y: auto; transform: translateX(100%); transition: transform .22s ease; }
+  #detail.open { transform: none; }
+  #detail header { background: var(--card); color: var(--text); border-bottom: 1px solid var(--line); }
+  #detail header .hbtn { background: var(--bg); color: var(--text); }
+  .dwrap { padding: 16px 16px calc(env(safe-area-inset-bottom) + 90px); }
+  .dtitle { font-size: 20px; font-weight: 750; line-height: 1.4; margin: 10px 0 8px; letter-spacing: -0.3px; }
+  .dmeta { font-size: 13px; color: var(--sub); display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+  .dmeta span:nth-child(odd) { color: var(--faint); }
+  .judge { margin: 16px 0; padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 13.5px; }
+  .judge h4 { margin: 0 0 6px; font-size: 13px; color: var(--faint); font-weight: 600; }
+  .judge .kv { display: grid; grid-template-columns: 52px 1fr; gap: 3px 8px; }
+  .judge .kv span:nth-child(odd) { color: var(--faint); }
+  .content { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
+  .content img { max-width: 100%; height: auto; }
+  .content table { display: block; overflow-x: auto; border-collapse: collapse; max-width: 100%; }
+  .content td, .content th { border: 1px solid var(--line); padding: 4px 6px; }
+  .content a { color: #1f6feb; }
+  .content * { max-width: 100%; }
+  .actions { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px calc(env(safe-area-inset-bottom) + 10px); background: var(--bg); border-top: 1px solid var(--line); display: flex; gap: 8px; }
+  .btn { flex: 1; padding: 12px; border-radius: 12px; font-weight: 700; text-align: center; background: var(--card); border: 1px solid var(--line); }
+  .btn.primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .btn.small { flex: 0 0 auto; padding: 8px 12px; font-size: 13px; font-weight: 600; }
+
+  /* 설정 */
+  .sect { font-size: 13px; color: var(--faint); font-weight: 700; margin: 18px 4px 6px; }
+  .list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .item { display: flex; align-items: center; gap: 10px; padding: 13px 14px; border-top: 1px solid var(--line); font-size: 14.5px; }
+  .item:first-child { border-top: 0; }
+  .item .k { flex: 1; } .item .v { color: var(--sub); font-size: 13px; text-align: right; max-width: 60%; overflow-wrap: anywhere; }
+  .item .s { display: block; font-size: 12px; color: var(--faint); }
+  .pill { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+  .pill.ok { color: var(--ok); background: #dafbe1; } .pill.todo { color: #fff; background: var(--navy); } .pill.bad { color: #fff; background: var(--bad); }
+  @media (prefers-color-scheme: dark) { .pill.ok { background: #12361f; } }
+  select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  pre.diag { white-space: pre-wrap; font-size: 11.5px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; max-height: 300px; overflow: auto; color: var(--sub); }
+  .toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: #222b38; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13.5px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
+  .toast.show { opacity: .95; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="hdot"></span>
+  <h1 id="htitle">알림 대상 공지</h1>
+  <button class="hbtn" id="refresh">새로 확인</button>
+</header>
+<div id="banners"></div>
+<main id="main"></main>
+
+<nav>
+  <button data-tab="match" class="on"><span class="ic">🔔</span><span>알림 대상<span id="unread"></span></span></button>
+  <button data-tab="all"><span class="ic">📋</span><span>전체 공지</span></button>
+  <button data-tab="settings"><span class="ic">⚙️</span><span>설정</span></button>
+</nav>
+
+<section id="detail" aria-hidden="true">
+  <header><button class="hbtn" id="back">‹ 목록</button><h1></h1></header>
+  <div class="dwrap" id="dbody"></div>
+  <div class="actions"><button class="btn primary" id="openPortal">포털에서 원문 열기</button></div>
+</section>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var A = window.Android || null;          // 앱 안이면 네이티브 브리지
+  var DEMO = !A;
+  var PORTAL = 'https://portal.kaist.ac.kr';
+  var state = { tab: 'match', filter: 'all', notices: [], status: {}, current: null, polling: null };
+
+  // ---------------- 데모 데이터 (브라우저 미리보기용, 실제 공지 아님) ----------------
+  var demo = {
+    notices: [
+      { id: 9005, category: 'work', notify: true, read: false, title: '[샘플] 2027학년도 겨울방학 교내 근로장학생 모집 안내', dept: '학생지원팀', board: '학사공지', date: '2026.12.10 09:12:00', role: '도서관 자료실 근로', pay: '시급 10,320원', deadline: '12월 17일', reason: '교내 근로장학생 모집 공지', by: 'ai', paid: true, attachments: 1,
+        html: '<p><b>※ 미리보기용 샘플입니다.</b></p><p>겨울방학 중 근무할 교내 근로장학생을 아래와 같이 모집합니다.</p><table><tr><th>근무지</th><th>인원</th><th>시간</th></tr><tr><td>도서관 자료실</td><td>2명</td><td>주 15시간</td></tr><tr><td>학생지원팀 사무실</td><td>1명</td><td>주 10시간</td></tr></table><p>- 근로 시급: 10,320원<br>- 신청 기간: 12월 11일 ~ 12월 17일<br>- 신청 방법: 포털 &gt; 장학 &gt; 근로장학 신청</p>' },
+      { id: 9004, category: 'teach', notify: true, read: false, title: '[샘플] 고교생 과학캠프 멘토(재학생) 모집', dept: '과학영재교육연구원', board: '행사공지', date: '2026.12.09 16:40:00', role: '캠프 조별 멘토', pay: '활동비 40만원', deadline: '12월 20일', reason: '재학생이 고교생을 지도하는 멘토 역할, 활동비 지급', by: 'ai', paid: true, attachments: 2,
+        html: '<p><b>※ 미리보기용 샘플입니다.</b></p><p>1월 겨울 과학캠프에서 고등학생 참가자를 지도할 재학생 멘토를 모집합니다.</p><ul><li>기간: 1월 13일 ~ 1월 16일 (3박 4일)</li><li>역할: 조별 실험 지도, 생활 지도</li><li>활동비: 40만원 (숙식 제공)</li></ul><p>지원: <a href="https://example.com">신청서 링크</a></p>' },
+      { id: 9003, category: 'teach', notify: true, read: true, title: '[샘플] 기초필수 과목 학습 튜터 모집 (학부생 가능)', dept: '교육혁신팀', board: '학사공지', date: '2026.12.08 11:05:00', role: '새내기 기초과목 튜터', pay: '시간당 15,000원', deadline: '12월 15일', reason: '학부생 튜터 모집, 수당 명시', by: 'ai', paid: true, attachments: 0,
+        html: '<p><b>※ 미리보기용 샘플입니다.</b></p><p>봄학기 기초필수 과목 튜터를 모집합니다. 수당은 시간당 15,000원입니다.</p>' },
+      { id: 9002, category: 'none', notify: false, read: true, title: '[샘플] 신입생 멘토링 프로그램 멘티 모집', dept: '학생상담센터', board: '행사공지', date: '2026.12.08 09:00:00', reason: '멘티(교육을 받는 쪽) 모집이라 제외', by: 'ai', paid: null, attachments: 0, html: '<p>※ 미리보기용 샘플입니다.</p>' },
+      { id: 9001, category: 'none', notify: false, read: true, title: '[샘플] 학술정보관 동계 운영시간 변경 안내', dept: '학술정보팀', board: '일반공지', date: '2026.12.07 14:22:00', reason: '키워드 사전필터 불통과', by: 'filter', paid: null, attachments: 0, html: '<p>※ 미리보기용 샘플입니다.</p>' }
+    ],
+    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, interval: 15, versionCode: 0, versionName: '미리보기', portalId: 'sample' }
+  };
+
+  // ---------------- 브리지 래퍼 ----------------
+  var api = {
+    notices: function () { return DEMO ? demo.notices.slice() : JSON.parse(A.getNotices() || '[]'); },
+    notice: function (id) { return DEMO ? demo.notices.filter(function (n) { return String(n.id) === String(id); })[0] : JSON.parse(A.getNotice(String(id)) || 'null'); },
+    status: function () { return DEMO ? demo.status : JSON.parse(A.getStatus() || '{}'); },
+    markRead: function (id) { if (DEMO) { var n = api.notice(id); if (n) n.read = true; } else A.markRead(String(id)); },
+    checkNow: function () { DEMO ? toast('미리보기에서는 확인하지 않습니다') : A.checkNow(); },
+    open: function (url) { DEMO ? window.open(url, '_blank', 'noopener') : A.openExternal(url); },
+    call: function (fn, arg) { if (DEMO) { toast('앱에서만 동작합니다'); return; } arg === undefined ? A[fn]() : A[fn](arg); }
+  };
+
+  // ---------------- 유틸 ----------------
+  function $(s) { return document.querySelector(s); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function toast(msg) { var t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2200); }
+  function shortDate(d) { // "2026.12.10 09:12:00" → "12.10 09:12"
+    var m = /(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})/.exec(d || ''); return m ? m[2] + '.' + m[3] + ' ' + m[4] + ':' + m[5] : (d || '');
+  }
+  function tagHtml(n) {
+    if (n.category === 'work') return '<span class="tag work">💰 교내 근로</span>';
+    if (n.category === 'teach') return '<span class="tag teach">🧑‍🏫 ' + (n.paid === true ? '유급 ' : '') + '교육 역할</span>';
+    return '<span class="tag none">일반</span>';
+  }
+  function infoLine(n) {
+    var parts = [];
+    if (n.pay) parts.push('<b>' + esc(n.pay) + '</b>');
+    if (n.deadline) parts.push('마감 ' + esc(n.deadline));
+    if (!parts.length && n.role) parts.push(esc(n.role));
+    return parts.join(' · ');
+  }
+
+  // 공지 본문 정리: 스크립트·이벤트 제거, 상대경로 → 포털 주소
+  function sanitize(html) {
+    var doc = new DOMParser().parseFromString('<div>' + (html || '') + '</div>', 'text/html');
+    var root = doc.body.firstChild;
+    root.querySelectorAll('script,iframe,object,embed,form,input,button,meta,link,base,style').forEach(function (e) { e.remove(); });
+    root.querySelectorAll('*').forEach(function (e) {
+      [].slice.call(e.attributes).forEach(function (a) {
+        var n = a.name.toLowerCase(), v = a.value.trim();
+        if (n.indexOf('on') === 0) e.removeAttribute(a.name);
+        else if ((n === 'href' || n === 'src') && /^\s*javascript:/i.test(v)) e.removeAttribute(a.name);
+        else if ((n === 'href' || n === 'src') && v.charAt(0) === '/' && v.charAt(1) !== '/') e.setAttribute(a.name, PORTAL + v);
+      });
+      if (e.style) { e.style.removeProperty('width'); e.style.removeProperty('position'); }
+    });
+    return root.innerHTML;
+  }
+
+  // ---------------- 렌더링 ----------------
+  function render() {
+    state.notices = api.notices();
+    state.status = api.status();
+    renderHeader(); renderBanners();
+    var unread = state.notices.filter(function (n) { return n.notify && !n.read; }).length;
+    $('#unread').innerHTML = unread ? '<span class="badge">' + unread + '</span>' : '';
+    if (state.tab === 'settings') renderSettings(); else renderList();
+  }
+
+  function renderHeader() {
+    var s = state.status, dot = $('#hdot');
+    dot.className = 'dot ' + (!s.configured ? 'warn' : s.state === 'ok' ? 'ok' : (s.state === 'loginFailed' || s.state === 'blocked' || s.state === 'error') ? 'bad' : 'warn');
+    $('#htitle').textContent = { match: '알림 대상 공지', all: '전체 공지', settings: '설정' }[state.tab];
+  }
+
+  function renderBanners() {
+    var s = state.status, b = [];
+    if (DEMO) b.push('<div class="banner demo">👀 화면 미리보기 · 샘플 데이터입니다</div>');
+    if (!s.configured) b.push('<div class="banner warn">계정·OTP 설정이 필요합니다<button data-act="openSetup">설정하기</button></div>');
+    else if (s.state === 'blocked') b.push('<div class="banner bad">아이디/비밀번호가 거부되어 자동 로그인을 멈췄습니다<button data-act="openSetup">다시 저장</button></div>');
+    else if (s.state === 'loginFailed') b.push('<div class="banner bad">자동 로그인 실패<button data-act="openLoginTest">과정 보기</button></div>');
+    if (s.configured && !s.batteryExempt) b.push('<div class="banner warn">배터리 최적화 예외가 꺼져 있어 밤에 확인이 늦어질 수 있습니다<button data-act="requestBatteryExemption">켜기</button></div>');
+    if (state.update) b.push('<div class="banner update">새 버전 ' + esc(state.update.versionName) + ' 있음<button data-act="update">설치</button></div>');
+    $('#banners').innerHTML = b.join('');
+  }
+
+  function renderList() {
+    var list = state.notices.slice().sort(function (a, b) { return b.id - a.id; });
+    var html = '';
+    if (state.tab === 'match') {
+      list = list.filter(function (n) { return n.notify; });
+      html += '<div class="chips">' + [['all', '전체'], ['work', '💰 교내 근로'], ['teach', '🧑‍🏫 교육 역할']].map(function (c) {
+        return '<button class="chip' + (state.filter === c[0] ? ' on' : '') + '" data-filter="' + c[0] + '">' + c[1] + '</button>';
+      }).join('') + '</div>';
+      if (state.filter !== 'all') list = list.filter(function (n) { return n.category === state.filter; });
+    }
+    if (!list.length) {
+      html += state.tab === 'match'
+        ? '<div class="empty"><div class="big">🔕</div>아직 알림 대상 공지가 없습니다.<br>새 공지가 올라오면 알려 드릴게요.</div>'
+        : '<div class="empty"><div class="big">📭</div>아직 가져온 공지가 없습니다.</div>';
+    }
+    html += list.map(function (n) {
+      return '<div class="card' + (n.notify && !n.read ? ' unread' : '') + '" data-id="' + esc(n.id) + '">' +
+        '<div class="row">' + tagHtml(n) + '<span class="meta">' + esc(shortDate(n.date)) + '</span></div>' +
+        '<div class="title">' + esc(n.title) + '</div>' +
+        '<div class="meta">' + esc(n.dept || n.board) + '</div>' +
+        (n.notify && infoLine(n) ? '<div class="info">' + infoLine(n) + '</div>' : '') +
+        '</div>';
+    }).join('');
+    $('#main').innerHTML = html;
+  }
+
+  function item(k, v, sub) { return '<div class="item"><span class="k">' + k + (sub ? '<span class="s">' + sub + '</span>' : '') + '</span>' + v + '</div>'; }
+  function pill(ok, okText, todoText, act) {
+    return ok ? '<span class="pill ok">' + okText + '</span>' : '<button class="pill todo" data-act="' + act + '">' + todoText + '</button>';
+  }
+
+  function renderSettings() {
+    var s = state.status;
+    var stateText = { ok: '정상', setup: '설정 필요', blocked: '로그인 중단됨', loginFailed: '자동 로그인 실패', error: '오류' }[s.state] || '확인 전';
+    var html = '';
+    html += '<div class="sect">상태</div><div class="list">' +
+      item('작동 상태', '<span class="v">' + stateText + '</span>') +
+      item('마지막 확인', '<span class="v">' + esc(s.lastCheck || '-') + '</span>', esc(s.lastResult || '')) +
+      item('다음 확인 예정', '<span class="v">' + esc(s.nextAlarm || '-') + '</span>') +
+      item('마지막 자동 로그인', '<span class="v">' + esc(s.lastLogin || '-') + '</span>') +
+      (s.lastError ? item('최근 오류', '<span class="v">' + esc(s.lastError) + '</span>') : '') +
+      '</div>';
+
+    html += '<div class="sect">필수 설정</div><div class="list">' +
+      item('계정·OTP', pill(s.configured, '저장됨 ✓', '설정하기', 'openSetup'), s.configured ? esc(s.portalId) + ' · 폰에만 암호화 저장' : '포털 아이디·비밀번호·Google OTP 키') +
+      item('알림 권한', pill(s.notifAllowed, '허용 ✓', '허용하기', 'openNotificationSettings')) +
+      item('배터리 최적화 예외', pill(s.batteryExempt, '켜짐 ✓', '켜기', 'requestBatteryExemption'), '화면이 꺼져 있어도 15분마다 확인') +
+      '</div>';
+
+    html += '<div class="sect">판단 · 주기</div><div class="list">' +
+      item('AI 판단 (Claude)', s.aiEnabled ? '<span class="pill ok">사용 중</span>' : '<button class="pill todo" data-act="openSetup">API 키 입력</button>', s.aiEnabled ? '후보 공지만 Claude가 판단' : '지금은 키워드 규칙으로 판단') +
+      item('확인 주기', '<select id="interval">' + [15, 30, 60].map(function (m) { return '<option value="' + m + '"' + (s.interval == m ? ' selected' : '') + '>' + m + '분</option>'; }).join('') + '</select>') +
+      '</div>';
+
+    html += '<div class="sect">도구</div><div class="list">' +
+      '<button class="item" data-act="checkNow" style="width:100%;text-align:left"><span class="k">지금 확인</span><span class="v">›</span></button>' +
+      '<button class="item" data-act="openLoginTest" style="width:100%;text-align:left"><span class="k">로그인 과정 보기<span class="s">자동 로그인을 화면에 띄워 실행</span></span><span class="v">›</span></button>' +
+      '<button class="item" data-act="copyDiagnostics" style="width:100%;text-align:left"><span class="k">진단 정보 복사<span class="s">문제가 생기면 복사해서 Claude에게 보내 주세요 (비밀번호·OTP 없음)</span></span><span class="v">›</span></button>' +
+      '<button class="item" data-act="showDiag" style="width:100%;text-align:left"><span class="k">진단 기록 보기</span><span class="v">›</span></button>' +
+      '</div><div id="diagBox"></div>';
+
+    html += '<div class="sect">앱</div><div class="list">' +
+      item('버전', '<span class="v">' + esc(s.versionName || '-') + '</span>') +
+      '</div>';
+    $('#main').innerHTML = html;
+    var sel = $('#interval');
+    if (sel) sel.onchange = function () { if (DEMO) { toast('앱에서만 동작합니다'); return; } A.setInterval(parseInt(sel.value, 10)); toast(sel.value + '분마다 확인'); };
+  }
+
+  // ---------------- 상세 ----------------
+  function openNotice(id) {
+    var n = api.notice(id);
+    if (!n) { toast('공지를 찾을 수 없습니다'); return; }
+    state.current = n;
+    api.markRead(id);
+    var judge = '';
+    if (n.category !== 'none' || n.by === 'ai') {
+      judge = '<div class="judge"><h4>' + (n.by === 'ai' ? '🤖 Claude 판단' : '🔎 키워드 판단') + '</h4><div class="kv">' +
+        (n.role ? '<span>역할</span><span>' + esc(n.role) + '</span>' : '') +
+        (n.pay ? '<span>보수</span><span>' + esc(n.pay) + '</span>' : '') +
+        (n.deadline ? '<span>마감</span><span>' + esc(n.deadline) + '</span>' : '') +
+        '<span>근거</span><span>' + esc(n.reason || '-') + '</span></div></div>';
+    }
+    $('#dbody').innerHTML =
+      tagHtml(n) +
+      '<div class="dtitle">' + esc(n.title) + '</div>' +
+      '<div class="dmeta"><span>게시판</span><span>' + esc(n.board || '-') + '</span><span>작성</span><span>' + esc([n.dept, n.writer].filter(Boolean).join(' · ') || '-') + '</span><span>등록</span><span>' + esc(n.date || '-') + '</span>' +
+      (n.attachments ? '<span>첨부</span><span>' + n.attachments + '개 (포털에서 받기)</span>' : '') + '</div>' +
+      judge +
+      '<div class="content" id="dcontent">' + (n.html ? sanitize(n.html) : '<p style="color:var(--faint)">본문 없음</p>') + '</div>';
+    $('#detail').classList.add('open'); $('#detail').setAttribute('aria-hidden', 'false');
+    $('#detail').scrollTop = 0;
+    $('#dcontent').addEventListener('click', function (e) {
+      var a = e.target.closest('a'); if (!a) return;
+      e.preventDefault(); var href = a.getAttribute('href'); if (href && /^https?:/i.test(href)) api.open(href);
+    });
+  }
+  function closeNotice() { $('#detail').classList.remove('open'); $('#detail').setAttribute('aria-hidden', 'true'); state.current = null; render(); }
+
+  // 네이티브에서 호출
+  window.openNotice = function (id) { openNotice(id); };
+  window.onBack = function () { if (state.current) { closeNotice(); return true; } if (state.tab !== 'match') { switchTab('match'); return true; } return false; };
+  window.onAppResume = function () { if (!state.current) render(); };
+
+  // ---------------- 이벤트 ----------------
+  function switchTab(t) {
+    state.tab = t;
+    document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
+    render(); window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { switchTab(b.dataset.tab); }; });
+  $('#back').onclick = closeNotice;
+  $('#openPortal').onclick = function () { if (state.current) api.open(state.current.url || PORTAL); };
+  $('#refresh').onclick = function () { checkNow(); };
+
+  function checkNow() {
+    api.checkNow();
+    if (DEMO) return;
+    toast('확인을 시작했습니다');
+    var before = state.status.lastAttempt, n = 0;
+    clearInterval(state.polling);
+    state.polling = setInterval(function () {
+      n++; var s = api.status();
+      if ((s.lastAttempt !== before && s.running !== '1') || n > 60) {
+        clearInterval(state.polling); render();
+        toast(s.state === 'ok' ? (s.lastResult || '확인 완료') : s.state === 'setup' ? '계정·OTP 설정이 필요합니다' : '문제가 있습니다 · 설정 탭을 확인하세요');
+      }
+    }, 3000);
+  }
+
+  document.addEventListener('click', function (e) {
+    var card = e.target.closest('.card[data-id]');
+    if (card) { openNotice(card.dataset.id); return; }
+    var chip = e.target.closest('[data-filter]');
+    if (chip) { state.filter = chip.dataset.filter; renderList(); return; }
+    var act = e.target.closest('[data-act]');
+    if (!act) return;
+    var a = act.dataset.act;
+    if (a === 'checkNow') checkNow();
+    else if (a === 'update') api.open(state.update.apkUrl);
+    else if (a === 'copyDiagnostics') { api.call('copyDiagnostics'); if (!DEMO) toast('복사됨 · Claude에게 붙여 넣어 보내 주세요'); }
+    else if (a === 'showDiag') { $('#diagBox').innerHTML = '<pre class="diag">' + esc(DEMO ? '(미리보기)' : (A.getDiagnostics() || '기록 없음')) + '</pre>'; }
+    else api.call(a);
+  });
+
+  // ---------------- 업데이트 확인 (앱 안, 웹 버전일 때만) ----------------
+  function checkUpdate() {
+    if (DEMO || location.protocol !== 'https:') return;
+    fetch('version.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
+      if (v && v.versionCode > (state.status.versionCode || 0)) { state.update = v; renderBanners(); }
+    }).catch(function () {});
+  }
+
+  render();
+  checkUpdate();
+  if (A) { var oid = A.takeOpenId(); if (oid) openNotice(oid); }
+})();
+</script>
+</body>
+</html>

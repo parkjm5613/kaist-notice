@@ -1,0 +1,89 @@
+name: Build APK & deploy site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: URLs
+        id: urls
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          REPO="${{ github.event.repository.name }}"
+          echo "ui=https://${OWNER}.github.io/${REPO}/app.html" >> "$GITHUB_OUTPUT"
+          echo "apk=https://github.com/${{ github.repository }}/releases/latest/download/kaist-notice.apk" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::KEYSTORE_B64 secret이 없습니다. README의 '서명 키' 단계를 확인하세요."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > android/release.jks
+
+      - name: Build APK
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          cp ../web/app.html app/src/main/assets/app.html
+          gradle assembleRelease --no-daemon \
+            -PuiUrl="${{ steps.urls.outputs.ui }}" \
+            -PapkUrl="${{ steps.urls.outputs.apk }}" \
+            -PbuildNumber="${{ github.run_number }}"
+          cp app/build/outputs/apk/release/app-release.apk ../kaist-notice.apk
+
+      - name: version.json
+        run: |
+          cat > web/version.json <<EOF
+          {"versionCode": ${{ github.run_number }}, "versionName": "1.0.${{ github.run_number }}", "apkUrl": "${{ steps.urls.outputs.apk }}", "builtAt": "$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"}
+          EOF
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: v1.0.${{ github.run_number }}
+          files: kaist-notice.apk
+          make_latest: true
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

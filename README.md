@@ -1,0 +1,48 @@
+# KAIST 공지 알리미
+
+KAIST 포털 공지 중 **교내 근로(근로장학생 등)**와 **유급 조교·튜터·멘토 모집**만 골라 알려 주는 개인용 안드로이드 앱.
+
+## 구조
+
+```
+android/   네이티브 앱 (Kotlin) — 자동 로그인, 15분 주기 확인, 알림, 암호화 저장
+web/       index.html  설치 홈페이지 (APK 다운로드 버튼)
+           app.html    앱 화면. 앱은 GitHub Pages의 이 파일을 불러와 그림 → 화면 수정은 재설치 없이 반영
+tests/     분류 규칙·TOTP 로직 검사 (node tests/logic.test.mjs)
+.github/   main에 push하면 APK 빌드 → Releases 게시 → Pages 배포
+```
+
+## 동작
+
+1. 알람(절전 중에도 울리는 `setAndAllowWhileIdle`) → 15분마다 확인 작업 실행
+2. 포털 공지 API(`/wz/api/board/recents`) 조회. 세션이 풀려 있으면 화면 없는 WebView로 SSO 자동 로그인
+   (ID/PW 탭 → 2차 인증 Google OTP → 새 기기 등록 → 포털)
+3. 새 공지 본문 수집 → 키워드 사전필터 → (API 키가 있으면) Claude 판단 → 저장 → 조건에 맞으면 알림
+4. 알림을 누르면 앱 안에서 공지 원문 표시
+
+## 보안
+
+- 아이디·비밀번호·OTP 키·Claude API 키: Android Keystore(AES-256-GCM)로 암호화해 앱 전용 저장소에만 저장. 백업·기기 이전 제외
+- 입력은 네이티브 화면(SetupActivity, 캡처 차단)에서만. 웹 화면(app.html)이 쓰는 Bridge는 계정 정보를 읽을 수 없음
+- 계정 정보는 `kaist.ac.kr` 페이지에만 입력. 로그인 WebView는 다른 도메인 이동을 차단
+- ID/PW는 실행당 1회만 제출, 거부되면 자동 로그인을 멈춤(계정 잠금 방지)
+- 진단 기록에 입력값은 남기지 않음
+
+## 최초 설정 (GitHub)
+
+1. 저장소 Settings → Pages → Source: **GitHub Actions**
+2. Settings → Secrets and variables → Actions에 두 개 등록
+   - `KEYSTORE_B64`: 서명 키(release.jks)의 base64
+   - `KEYSTORE_PASSWORD`: 서명 키 비밀번호
+   - 서명 키가 바뀌면 앱 업데이트가 안 되므로(재설치 필요) 이 두 값은 한 번 정한 뒤 유지
+3. main에 push → Actions 완료 후 `https://<아이디>.github.io/<저장소>/` 에서 설치
+
+## 아직 실기기로 확인하지 못한 부분
+
+- KAIST 2차 인증 화면에서 'Google OTP' 선택지·입력칸을 찾는 선택자 (일반적인 패턴으로 작성. 실패 시 진단 정보에 화면 구조가 기록됨)
+- 화면 없는 WebView 로그인이 기종별로 정상 동작하는지 (안 되면 '로그인 과정 보기'로 대체 가능)
+
+## 참고한 공개 코드
+
+- SPARCS new-ara-api `apps/kaist/portal/crawler.py` — 포털 공지 API 구조
+- CS350_KaistEvents `backend/src/connection.py`, `kaist_sync.py` — SSO 로그인 흐름, 목록 API 페이지 파라미터
