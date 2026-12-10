@@ -15,7 +15,7 @@ data class Judgement(
     val reason: String = "",
     val by: String = "rule"      // ai | rule | filter
 ) {
-    /** 알림 조건: 교내 근로(무보수 명시 아님) 또는 보수가 확인된 교육 역할. 학부생 불가 명시는 제외 */
+    /** 알림 조건: 교내 근로(무보수 명시 아님) 또는 보수가 확인된 교육 활동. 학부생 불가 명시는 제외 */
     val notify: Boolean
         get() = when {
             !undergradOk -> false
@@ -50,7 +50,7 @@ object Classifier {
         val learnerOnly = LEARNER.containsMatchIn(title) && !ROLE.containsMatchIn(title)
         if (!learnerOnly && ROLE.containsMatchIn(t) && RECRUIT.containsMatchIn(t)) {
             val paid = if (UNPAID.containsMatchIn(t)) false else PAY.containsMatchIn(t)
-            return Judgement("teach", paid, reason = if (paid) "교육 역할 모집 + 보수 언급" else "교육 역할 모집, 보수 없음/미상")
+            return Judgement("teach", paid, reason = if (paid) "교육 활동 모집 + 보수 언급" else "교육 활동 모집, 보수 없음/미상")
         }
         return Judgement("none", null, reason = "해당 없음")
     }

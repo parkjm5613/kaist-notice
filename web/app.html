@@ -203,7 +203,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
   function shortDate(d) { const m = /(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})/.exec(d || ''); return m ? `${+m[2]}.${+m[3]} ${m[4]}:${m[5]}` : (d || ''); }
   function catHtml(n) {
     if (n.category === 'work') return '<span class="cat work">교내 근로</span>';
-    if (n.category === 'teach') return '<span class="cat teach">' + (n.paid === true ? '유급 ' : '') + '교육 역할</span>';
+    if (n.category === 'teach') return '<span class="cat teach">교육 활동</span>';
     return '<span class="cat">일반</span>';
   }
 
@@ -266,7 +266,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
     if (state.tab === 'match') {
       list = list.filter(n => n.notify);
       const count = c => list.filter(n => c === 'all' || n.category === c).length;
-      html += '<div class="seg">' + [['all', '전체'], ['work', '교내 근로'], ['teach', '교육 역할']].map(([k, label]) =>
+      html += '<div class="seg">' + [['all', '전체'], ['work', '교내 근로'], ['teach', '교육 활동']].map(([k, label]) =>
         '<button class="' + (state.filter === k ? 'on' : '') + '" data-filter="' + k + '">' + label + '<em>' + count(k) + '</em></button>').join('') + '</div>';
       if (state.filter !== 'all') list = list.filter(n => n.category === state.filter);
     }
