@@ -3,7 +3,11 @@ package app.kaistnotice
 import android.app.Activity
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -79,7 +83,53 @@ class SetupActivity : Activity() {
             geminiField = Ui.field(ctx, "AQ.…", password = true).also { addField(it) }
             label("Claude API 키", if (saved(Secrets.CLAUDE_KEY)) "저장돼 있어요 · 바꿀 때만 입력" else null, optional = true)
             keyField = Ui.field(ctx, "sk-ant-…", password = true).also { addField(it) }
-            text("둘 다 있으면 Claude를 써요.", 12.5f, Ui.faint(ctx), top = 8)
+            // 두 키가 모두 있을 때만 '사용할 AI' 선택을 보여 줌
+            val switchBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(switchBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            switchBox.addView(TextView(ctx).apply {
+                text = "사용할 AI"; textSize = 14f; setTextColor(Ui.ink(ctx)); setTypeface(typeface, Typeface.BOLD)
+                setPadding(0, px(18), 0, px(8))
+            })
+            val seg = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                background = Ui.rounded(ctx, Ui.soft(ctx), 12)
+                setPadding(px(3), px(3), px(3), px(3))
+            }
+            val opts = listOf("gemini" to "Gemini", "claude" to "Claude")
+            val onColor = if (Ui.isDark(ctx)) 0xFF34343B.toInt() else 0xFFFFFFFF.toInt()
+            val views = opts.map { (_, label) ->
+                TextView(ctx).apply {
+                    text = label; textSize = 14.5f; gravity = Gravity.CENTER
+                    setTypeface(typeface, Typeface.BOLD); setPadding(0, px(10), 0, px(10))
+                }
+            }
+            fun paint() {
+                val cur = Store.aiPrefer(ctx)
+                views.forEachIndexed { i, tv ->
+                    val on = opts[i].first == cur
+                    tv.background = if (on) Ui.rounded(ctx, onColor, 9) else null
+                    tv.setTextColor(if (on) Ui.ink(ctx) else Ui.sub(ctx))
+                }
+            }
+            views.forEachIndexed { i, tv ->
+                seg.addView(tv, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                tv.setOnClickListener { Store.setAiPrefer(ctx, opts[i].first); paint() }
+            }
+            paint()
+            switchBox.addView(seg, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            fun refreshSwitch() {
+                val both = (saved(Secrets.GEMINI_KEY) || geminiField.text.isNotBlank()) &&
+                    (saved(Secrets.CLAUDE_KEY) || keyField.text.isNotBlank())
+                switchBox.visibility = if (both) View.VISIBLE else View.GONE
+            }
+            val watcher = object : TextWatcher {
+                override fun afterTextChanged(e: Editable?) = refreshSwitch()
+                override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
+            }
+            geminiField.addTextChangedListener(watcher)
+            keyField.addTextChangedListener(watcher)
+            refreshSwitch()
         }
         fun saveAiKeys(): Boolean {
             val had = Ai.provider(ctx) != null

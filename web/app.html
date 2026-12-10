@@ -14,15 +14,18 @@
   --ink: #18181b; --sub: #52525b; --faint: #a1a1aa;
   --btn: #18181b; --btn-ink: #ffffff;
   --work: #e8590c; --teach: #0c8599; --ok: #2f9e44; --warn: #e8590c; --bad: #e03131; --info: #1c7ed6; --toast: #1c1c20; --toast-ring: transparent;
+  --c0: #7048e8; --c1: #d6336c; --c2: #1c7ed6; --c3: #0ca678; --c4: #f08c00; --c5: #ae3ec9;
   --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04); --seg-on: #ffffff;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) { --bg:#0b0b0d; --card:#17171a; --soft:#202024; --line:#2a2a2f; --ink:#f4f4f5; --sub:#b4b4bb; --faint:#71717a;
-    --btn:#f4f4f5; --btn-ink:#18181b; --work:#ff922b; --teach:#3bc9db; --info:#4dabf7; --toast: #2a2a30; --toast-ring: rgba(255,255,255,.07); --shadow:none; --seg-on:#34343b; color-scheme: dark; }
+    --btn:#f4f4f5; --btn-ink:#18181b; --work:#ff922b; --teach:#3bc9db; --info:#4dabf7; --toast: #2a2a30; --toast-ring: rgba(255,255,255,.07); --shadow:none; --seg-on:#34343b; color-scheme: dark;
+    --c0:#9775fa; --c1:#f06595; --c2:#4dabf7; --c3:#38d9a9; --c4:#ffa94d; --c5:#da77f2; }
 }
 :root[data-theme=dark] { --bg:#0b0b0d; --card:#17171a; --soft:#202024; --line:#2a2a2f; --ink:#f4f4f5; --sub:#b4b4bb; --faint:#71717a;
-  --btn:#f4f4f5; --btn-ink:#18181b; --work:#ff922b; --teach:#3bc9db; --info:#4dabf7; --toast: #2a2a30; --toast-ring: rgba(255,255,255,.07); --shadow:none; --seg-on:#34343b; color-scheme: dark; }
+  --btn:#f4f4f5; --btn-ink:#18181b; --work:#ff922b; --teach:#3bc9db; --info:#4dabf7; --toast: #2a2a30; --toast-ring: rgba(255,255,255,.07); --shadow:none; --seg-on:#34343b; color-scheme: dark;
+  --c0:#9775fa; --c1:#f06595; --c2:#4dabf7; --c3:#38d9a9; --c4:#ffa94d; --c5:#da77f2; }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); overflow-x: clip;
   font: 16px/1.5 "Pretendard Variable", Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
@@ -82,9 +85,11 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 
 <style>
   main { padding: 6px 16px 120px; }
-  .seg { position: relative; display: flex; gap: 4px; padding: 4px; margin: 14px 0 4px; background: var(--soft); border-radius: 14px; }
+  .seg { position: relative; display: flex; gap: 4px; padding: 4px; margin: 14px 0 4px; background: var(--soft); border-radius: 14px;
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .seg::-webkit-scrollbar { display: none; }
   .seg .pill { top: 4px; bottom: 4px; border-radius: 10px; background: var(--seg-on); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .seg button { position: relative; z-index: 1; flex: 1 1 auto; padding: 9px 8px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .25s ease; }
+  .seg button { position: relative; z-index: 1; flex: 1 0 auto; padding: 9px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .25s ease; }
   .seg button.on { color: var(--ink); }
   .seg button[data-long] { transition: color .25s ease, transform .2s ease; }
   .seg button.pressing { transform: scale(.95); transition: color .25s ease, transform .48s ease; }
@@ -107,13 +112,16 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .switch:active .knob { width: 23px; }                     /* 누르는 동안 살짝 늘어남 */
   .switch.on:active .knob { transform: translateX(19px); }
   .seg button em { font-style: normal; color: var(--faint); font-weight: 500; margin-left: 3px; }
+  .seg .addcat { flex: 0 0 auto; width: 38px; padding: 0; display: grid; place-items: center; color: var(--sub); }
+  .seg .addcat svg { width: 18px; height: 18px; stroke-width: 2; }
+  .seg .addcat:active { background: var(--seg-on); }
   .card { display: block; width: 100%; text-align: left; background: var(--card); border-radius: 20px; padding: 16px 18px; margin-top: 10px; box-shadow: var(--shadow); }
   .card { transition: transform .22s ease, background-color .22s ease; }
   .card:active { transform: scale(.992); background: var(--soft); transition-duration: .08s; }
   .new { transition: opacity .3s ease, transform .3s ease; }
   .cat { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--sub); }
   .cat::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
-  .cat.work::before { background: var(--work); } .cat.teach::before { background: var(--teach); }
+  .cat::before { background: var(--dot, var(--faint)); }
   .cat.review { color: var(--faint); } .cat.review::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--faint); }
   .crow { display: flex; align-items: center; gap: 8px; }
   .when { margin-left: auto; font-size: 12.5px; color: var(--faint); white-space: nowrap; }
@@ -132,20 +140,17 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 <style>
   nav { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 6; background: var(--card); border-radius: 22px;
     box-shadow: 0 8px 30px rgba(0,0,0,.10), 0 0 0 1px var(--line); display: flex; padding: 6px; max-width: 520px; margin: 0 auto; }
-  nav .pill { top: 6px; bottom: 6px; border-radius: 16px; background: var(--soft); }
-  nav button { flex: 1; padding: 8px 0 6px; border-radius: 16px; font-size: 11.5px; font-weight: 600; color: var(--faint);
-    display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; z-index: 1; transition: color .25s ease; }
-  nav button svg { transition: transform .28s ease; }
+  nav button { flex: 1; padding: 8px 0 6px; font-size: 11.5px; font-weight: 600; color: var(--faint);
+    display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; transition: color .2s ease; }
+  nav button svg { width: 22px; height: 22px; }
   nav button.on { color: var(--ink); }
-  nav button.on svg { transform: translateY(-1px); }
   nav .badge { transition: transform .2s ease; }
   nav .badge { position: absolute; top: 4px; left: calc(50% + 8px); min-width: 17px; padding: 0 5px; border-radius: 6px; background: var(--work); color: #fff; font-size: 10.5px; line-height: 17px; font-weight: 700; }
 </style>
 <nav>
-  <span class="pill"></span>
   <button data-tab="match" class="on"><svg class="i" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>알림<span id="unread"></span></button>
-  <button data-tab="all"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3.5"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>전체 공지</button>
-  <button data-tab="settings"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>설정</button>
+  <button data-tab="all"><svg class="i" viewBox="0 0 24 24"><path d="M3.5 10.2v3.6a1.4 1.4 0 0 0 1.4 1.4H7l8.5 4.3V4.5L7 8.8H4.9a1.4 1.4 0 0 0-1.4 1.4z"/><path d="M7 15.2l1.1 3.9a1.3 1.3 0 0 0 2.5-.7l-.5-2"/><path d="M18.7 9.3a3.6 3.6 0 0 1 0 5.4"/></svg>전체 공지</button>
+  <button data-tab="settings"><svg class="i" viewBox="0 0 24 24"><path d="M12.22 2.5h-.44a1.9 1.9 0 0 0-1.9 1.9v.17a1.9 1.9 0 0 1-.95 1.64l-.41.24a1.9 1.9 0 0 1-1.9 0l-.14-.08a1.9 1.9 0 0 0-2.6.7l-.22.37a1.9 1.9 0 0 0 .7 2.6l.14.09a1.9 1.9 0 0 1 .95 1.63v.48a1.9 1.9 0 0 1-.95 1.65l-.14.08a1.9 1.9 0 0 0-.7 2.6l.22.37a1.9 1.9 0 0 0 2.6.7l.14-.08a1.9 1.9 0 0 1 1.9 0l.41.24a1.9 1.9 0 0 1 .95 1.64v.17a1.9 1.9 0 0 0 1.9 1.9h.44a1.9 1.9 0 0 0 1.9-1.9v-.17a1.9 1.9 0 0 1 .95-1.64l.41-.24a1.9 1.9 0 0 1 1.9 0l.14.08a1.9 1.9 0 0 0 2.6-.7l.22-.38a1.9 1.9 0 0 0-.7-2.6l-.14-.07a1.9 1.9 0 0 1-.95-1.66v-.47a1.9 1.9 0 0 1 .95-1.65l.14-.09a1.9 1.9 0 0 0 .7-2.6l-.22-.36a1.9 1.9 0 0 0-2.6-.7l-.14.08a1.9 1.9 0 0 1-1.9 0l-.41-.24a1.9 1.9 0 0 1-.95-1.64V4.4a1.9 1.9 0 0 0-1.9-1.9z"/><circle cx="12" cy="12" r="2.9"/></svg>설정</button>
 </nav>
 
 <style>
@@ -241,16 +246,28 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   #chat { position: fixed; inset: 0; z-index: 10; background: var(--bg); display: flex; flex-direction: column; transform: translateX(100%);
     transition: transform .34s cubic-bezier(.25,.8,.25,1), box-shadow .34s; }
   #chat.open { transform: none; box-shadow: -8px 0 24px rgba(0,0,0,.06); }
-  .chtop { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+  .chtop { position: relative; flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
   .chtop h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
-  #chatReset { transition: background-color .2s ease, color .2s ease; }
-  #chatReset.confirm { background: var(--bad); color: #fff; }
+  #chatPick { display: inline-flex; align-items: center; gap: 4px; max-width: 46%; padding-right: 8px; }
+  #chatPick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #chatPick svg { width: 16px; height: 16px; transition: transform .2s ease; }
+  #chatPick.open svg { transform: rotate(180deg); }
+  .pickmenu { position: absolute; top: 60px; right: 16px; z-index: 3; min-width: 168px; max-width: 70%; padding: 6px; border-radius: 16px; background: var(--card);
+    box-shadow: 0 12px 36px rgba(0,0,0,.16), 0 0 0 1px var(--line); opacity: 0; transform: translateY(-4px) scale(.98); transform-origin: top right;
+    pointer-events: none; transition: opacity .16s ease, transform .22s cubic-bezier(.25,.8,.25,1); }
+  .pickmenu.open { opacity: 1; transform: none; pointer-events: auto; }
+  .pickmenu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; border-radius: 11px; font-size: 14.5px; font-weight: 600; text-align: left; }
+  .pickmenu button:active { background: var(--soft); }
+  .pickmenu button i { width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--faint)); flex: none; }
+  .pickmenu button span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pickmenu button svg { width: 16px; height: 16px; color: var(--ink); visibility: hidden; }
+  .pickmenu button.on svg { visibility: visible; }
   #chatScroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 2px 16px 14px; }
   .crit { background: var(--card); border-radius: 20px; padding: 15px 18px 16px; box-shadow: var(--shadow); }
   .crit .lab { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 650; color: var(--faint); }
   .crit .tag { font-size: 11.5px; font-weight: 650; padding: 3px 8px; border-radius: 7px; background: var(--soft); color: var(--sub); }
   .crit .nm { display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 750; letter-spacing: -0.02em; margin: 6px 0 4px; }
-  .crit .nm::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--teach); flex: none; }
+  .crit .nm::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--teach)); flex: none; }
   .crit .ds { font-size: 14px; color: var(--sub); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .crit.full .ds { display: block; }
   .crit .facts { margin-top: 10px; }
@@ -294,6 +311,9 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   #rename.open { transform: none; }
   .rhead { display: flex; align-items: center; justify-content: space-between; font-size: 16px; font-weight: 700; }
   .rhead button { font-size: 13px; font-weight: 600; color: var(--sub); padding: 4px 2px; }
+  .racts { display: flex; gap: 14px; }
+  #renameDelete { color: var(--bad); transition: opacity .2s ease; }
+  #renameDelete.confirm { font-weight: 700; }
   .rfield { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 0 14px; border-radius: 14px; background: var(--soft); }
   .rfield input { flex: 1; border: 0; outline: none; background: none; color: var(--ink); font: inherit; font-size: 16px; font-weight: 600; padding: 13px 0; }
   .rfield span { font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
@@ -304,7 +324,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 </style>
 <div id="sheetBg"></div>
 <section id="rename" aria-hidden="true" role="dialog" aria-label="분류 이름 바꾸기">
-  <div class="rhead"><span>이름 바꾸기</span><button id="renameDefault">기본 이름</button></div>
+  <div class="rhead"><span id="renameTitle">이름 바꾸기</span><span class="racts"><button id="renameDefault">기본 이름</button><button id="renameDelete">삭제</button></span></div>
   <label class="rfield"><input id="renameInput" type="text" enterkeyhint="done" autocomplete="off" spellcheck="false" aria-label="분류 이름"><span id="renameCount"></span></label>
   <div class="rbtns"><button class="sbtn ghost" id="renameCancel">취소</button><button class="sbtn" id="renameSave">저장</button></div>
 </section>
@@ -313,8 +333,9 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   <div class="chtop">
     <button class="ibtn" id="chatBack" aria-label="설정으로"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <h2>개인 커스텀</h2>
-    <button class="sbtn ghost" id="chatReset">기본 설정</button>
+    <button class="sbtn ghost" id="chatPick" aria-haspopup="listbox"><span id="chatPickName">교육 활동</span><svg class="i" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
   </div>
+  <div class="pickmenu" id="pickMenu" role="listbox" aria-label="대화할 분류"></div>
   <div id="chatScroll">
     <div class="crit" id="crit"></div>
     <div id="msgs"></div>
@@ -340,7 +361,6 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const EASE = 'cubic-bezier(.25,.8,.25,1)';
   const TABS = ['match', 'all', 'settings'];
-  const FILTERS = ['all', 'work', 'teach'];
   const state = { tab: 'match', filter: 'all', notices: [], status: {}, current: null, polling: null, update: null };
   const ICON = {
     chev: '<svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
@@ -348,9 +368,14 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     doc: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3.5"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>'
   };
 
-  // 두 번째 분류의 기본값 (Category.kt와 같은 내용)
-  const DEFAULT_CAT = { name: '교육 활동', requirePaid: true, keywords: [], custom: false,
-    criteria: '캠프·멘토링·교육 프로그램·수업에서 사용자가 가르치거나 돕는 쪽으로 참여하는 역할 모집 (조교, 튜터, 멘토, 강사, 운영요원·스태프 등). 사용자가 배우는 쪽(멘티, 참가자, 수강생, 교육생)인 모집은 제외.' };
+  // 기본 분류 (Category.kt와 같은 내용)
+  const DEFAULT_CATS = [
+    { id: 'work', name: '교내 근로', requirePaid: false, keywords: [], builtin: true, custom: false,
+      criteria: '교내에서 돈을 버는 일자리·근로 모집 (근로장학생, 학생근로, 아르바이트, 사무·연구 보조 등). 장학금을 받는 쪽의 신청 안내는 제외.' },
+    { id: 'teach', name: '교육 활동', requirePaid: true, keywords: [], builtin: true, custom: false,
+      criteria: '캠프·멘토링·교육 프로그램·수업에서 사용자가 가르치거나 돕는 쪽으로 참여하는 역할 모집 (조교, 튜터, 멘토, 강사, 운영요원·스태프 등). 사용자가 배우는 쪽(멘티, 참가자, 수강생, 교육생)인 모집은 제외.' }
+  ];
+  const clone = o => JSON.parse(JSON.stringify(o));
 
   // ---------- 데모 데이터 (브라우저 미리보기용, 실제 공지 아님) ----------
   const demo = {
@@ -365,7 +390,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       { id: 9002, category: 'none', notify: false, read: true, title: '신입생 멘토링 프로그램 멘티 모집', dept: '학생상담센터', board: '행사공지', date: '2026.12.08 09:00:00', reason: '멘티(교육을 받는 쪽) 모집이라 제외', by: 'ai', paid: null, attachments: 0, html: '<p>신입생 멘티를 모집합니다.</p>' },
       { id: 9001, category: 'none', notify: false, read: true, title: '학술정보관 동계 운영시간 변경 안내', dept: '학술정보팀', board: '일반공지', date: '2026.12.07 14:22:00', reason: '키워드 사전필터 불통과', by: 'filter', paid: null, attachments: 0, html: '<p>동계 운영시간이 변경됩니다.</p>' }
     ],
-    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, aiEngine: 'Gemini', interval: 15, versionCode: 0, versionName: 'preview', portalId: 'sample', theme: 'system', category: Object.assign({}, DEFAULT_CAT) }
+    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, aiEngine: 'Gemini', interval: 15, versionCode: 0, versionName: 'preview', portalId: 'sample', theme: 'system', categories: clone(DEFAULT_CATS), aiPrefer: 'gemini' }
   };
 
 
@@ -398,14 +423,28 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     void t.offsetWidth; t.classList.add('show');
     clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1600);
   }
-  const catNow = () => (state.status && state.status.category) || DEFAULT_CAT;
-  const catName = () => catNow().name || DEFAULT_CAT.name;
+  // 분류 목록 (예전 앱은 '교육 활동' 하나만 바뀌므로 기본 목록에 끼워 맞춤)
+  function cats() {
+    const s = state.status || {};
+    if (Array.isArray(s.categories) && s.categories.length) return s.categories;
+    return [DEFAULT_CATS[0], Object.assign({}, DEFAULT_CATS[1], s.category || {}, { id: 'teach', builtin: true })];
+  }
+  const catById = id => cats().find(c => c.id === id);
+  const catName = id => (catById(id) || {}).name || '';
+  // 기본 분류는 고정 색, 추가한 분류는 목록 순서대로 팔레트
+  function catColor(id) {
+    if (id === 'work') return 'var(--work)';
+    if (id === 'teach') return 'var(--teach)';
+    const i = cats().filter(c => !c.builtin).findIndex(c => c.id === id);
+    return i < 0 ? 'var(--faint)' : 'var(--c' + (i % 6) + ')';
+  }
+  const MULTI = DEMO || (!!A && typeof A.addCategory === 'function');
   function shortDate(d) { const m = /(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})/.exec(d || ''); return m ? `${+m[2]}.${+m[3]} ${m[4]}:${m[5]}` : (d || ''); }
   function catHtml(n) {
     if (n.review) return '<span class="cat review">확인 필요</span>';
-    if (n.category === 'work') return '<span class="cat work">교내 근로</span>';
-    if (n.category === 'teach') return '<span class="cat teach">' + esc(catName()) + '</span>';
-    return '<span class="cat">일반</span>';
+    const c = catById(n.category);
+    if (!c) return '<span class="cat">일반</span>';
+    return '<span class="cat" data-cat="' + esc(c.id) + '" style="--dot:' + catColor(c.id) + '">' + esc(c.name) + '</span>';
   }
 
   // ---------- 움직임 ----------
@@ -430,7 +469,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     pill.style.transform = `translateX(${on.offsetLeft}px)`;
     if (!animate) { void pill.offsetWidth; pill.style.transition = ''; }
   }
-  const placeAll = () => document.querySelectorAll('nav, .seg, .mseg').forEach(b => placePill(b, false));
+  const placeAll = () => document.querySelectorAll('.seg, .mseg').forEach(b => placePill(b, false));
   const mainItems = () => $('#main').querySelectorAll(':scope > *:not(#list), #list > *');
 
   // ---------- 테마 ----------
@@ -549,25 +588,36 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       ? '<div class="empty">' + ICON.bell + '<div>아직 알림 대상 공지가 없어요.<br>새 공지가 올라오면 바로 알려 드릴게요.</div></div>'
       : '<div class="empty">' + ICON.doc + '<div>아직 가져온 공지가 없어요.</div></div>';
   }
+  const PLUS = '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+  function segHtml() {
+    const all = state.notices.filter(n => n.notify || n.review);
+    const count = id => all.filter(n => id === 'all' || n.category === id).length;
+    if (state.filter !== 'all' && !catById(state.filter)) state.filter = 'all';
+    const chip = (id, label, long) => '<button class="' + (state.filter === id ? 'on' : '') + '" data-filter="' + esc(id) + '"' +
+      (long ? ' data-long="cat"' : '') + '>' + esc(label) + '<em>' + count(id) + '</em></button>';
+    return '<div class="seg"><span class="pill"></span>' + chip('all', '전체', false) +
+      cats().map(c => chip(c.id, c.name, true)).join('') +
+      '<button class="addcat" data-act="addCat" aria-label="분류 추가">' + PLUS + '</button></div>';
+  }
   function renderList() {
     let html = '';
-    if (state.tab === 'match') {
-      const all = state.notices.filter(n => n.notify || n.review);
-      const count = c => all.filter(n => c === 'all' || n.category === c).length;
-      html += '<div class="seg"><span class="pill"></span>' + [['all', '전체'], ['work', '교내 근로'], ['teach', catName()]].map(([k, label]) =>
-        '<button class="' + (state.filter === k ? 'on' : '') + '" data-filter="' + k + '"' + (k === 'teach' ? ' data-long="rename"' : '') + '>' + esc(label) + '<em>' + count(k) + '</em></button>').join('') + '</div>';
-    }
+    if (state.tab === 'match') html += segHtml();
+    const keep = state.tab === 'match' && $('#main .seg') ? $('#main .seg').scrollLeft : 0;
     $('#main').innerHTML = html + '<div id="list">' + listHtml() + '</div>';
-    placePill($('#main .seg'), false);
+    const seg = $('#main .seg');
+    if (seg) { seg.scrollLeft = keep; placePill(seg, false); }
   }
 
   function setFilter(f) {
     if (f === state.filter) return;
-    const dir = Math.sign(FILTERS.indexOf(f) - FILTERS.indexOf(state.filter));
+    const order = ['all', ...cats().map(c => c.id)];
+    const dir = Math.sign(order.indexOf(f) - order.indexOf(state.filter));
     state.filter = f;
     const seg = $('#main .seg');
-    seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.filter === f));
+    seg.querySelectorAll('button[data-filter]').forEach(b => b.classList.toggle('on', b.dataset.filter === f));
     placePill(seg, true);
+    const on = seg.querySelector('button.on');
+    if (on) on.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: RM ? 'auto' : 'smooth' });
     const list = $('#list');
     leave(list).then(() => {
       list.getAnimations().forEach(a => a.cancel());
@@ -585,7 +635,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const darkSwitch = () => '<button class="switch' + (isDarkNow() ? ' on' : '') + '" id="darkSwitch" role="switch" aria-checked="' + isDarkNow() + '" aria-label="다크 모드"><span class="knob">' + SUN + MOON + '</span></button>';
 
   function renderSettings() {
-    const s = state.status, c = catNow();
+    const s = state.status;
     let html = '';
     let cls = 'warn', text = '설정이 필요해요';
     if (s.configured) {
@@ -608,7 +658,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       row('배터리 최적화', s.batteryExempt ? done('해제됨') : todo('requestBatteryExemption', '해제')) +
       '</div>';
     html += '<div class="sect">기능</div><div class="group">' +
-      '<button class="row" data-act="openChat"><span class="k">개인 커스텀<span class="s">‘' + esc(c.name) + '’ 기준 바꾸기</span></span>' +
+      '<button class="row" data-act="openChat"><span class="k">개인 커스텀<span class="s">' + esc(cats().map(x => x.name).join(' · ')) + '</span></span>' +
         (s.aiEnabled ? done(esc(s.aiEngine || '사용 중')) : '<span class="v">키 필요</span>') + ICON.chev + '</button>' +
       row('확인 주기', '<div class="mseg" id="interval" role="radiogroup" aria-label="확인 주기"><span class="pill"></span>' +
         [15, 30, 60].map(m => '<button data-min="' + m + '" role="radio" aria-checked="' + (s.interval == m) + '"' + (s.interval == m ? ' class="on"' : '') + '>' + m + '분</button>').join('') + '</div>') +
@@ -661,8 +711,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     const kind = t.dataset.long;
     lp = { t, x: e.clientX, y: e.clientY, h: setTimeout(() => {
       lpFired = true; t.classList.remove('pressing'); lp = null;
-      if (kind === 'rename') openRename(); else copyDiag();
-    }, kind === 'rename' ? 480 : 550) };
+      if (kind === 'cat') openCatSheet('rename', t.dataset.filter); else copyDiag();
+    }, kind === 'cat' ? 480 : 550) };
   });
   addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) lpCancel(); });
   addEventListener('pointerup', lpCancel);
@@ -731,7 +781,6 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     const dir = Math.sign(TABS.indexOf(t) - TABS.indexOf(state.tab)) || 1;
     state.tab = t;
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-    placePill($('nav'), true);
     const main = $('#main');
     leave(main).then(() => {
       main.getAnimations().forEach(a => a.cancel());
@@ -835,28 +884,40 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     else if (a === 'update') api.open(state.update.apkUrl);
     else if (a === 'toggleDiag') toggleDiag(act);
     else if (a === 'openChat') openChat();
+    else if (a === 'addCat') openCatSheet('add');
     else api.call(a);
   });
 
-  // ---------- Claude 대화 (분류 이름·기준 바꾸기) ----------
+  // ---------- 개인 커스텀 대화 (분류마다 따로) ----------
   // 대화 요청은 네이티브가 보냄 → API 키는 이 화면으로 오지 않음
-  const CHAT_OK = DEMO || (!!A && typeof A.claudeChat === 'function');
-  const chat = { open: false, msgs: [], pending: null, arm: null };
-  try { chat.msgs = JSON.parse(localStorage.getItem('kn-chat') || '[]') || []; } catch (e) { chat.msgs = []; }
-  const saveChat = () => { try { localStorage.setItem('kn-chat', JSON.stringify(chat.msgs.slice(-40))); } catch (e) {} };
-  const SUGGEST = ['보수가 없는 봉사 활동도 알려 줘', '연구실 학부생 연구원 모집으로 바꿔 줘', '채점·실험 조교 모집만 알려 줘', '지금 기준을 쉽게 설명해 줘'];
+  const CHAT_OK = DEMO || (!!A && (typeof A.chatCategory === 'function' || typeof A.claudeChat === 'function'));
+  const PER_CAT = DEMO || (!!A && typeof A.chatCategory === 'function');
+  const chat = { open: false, cat: 'teach', msgs: [], pending: null, pendingCat: null };
+  const histKey = id => 'kn-chat-' + id;
+  function loadHist(id) { try { return JSON.parse(localStorage.getItem(histKey(id)) || '[]') || []; } catch (e) { return []; } }
+  function saveHist(id, msgs) { try { localStorage.setItem(histKey(id), JSON.stringify(msgs.slice(-40))); } catch (e) {} }
+  // 예전 버전의 대화 기록은 '교육 활동'으로 옮김
+  try { const old = localStorage.getItem('kn-chat'); if (old) { if (!localStorage.getItem(histKey('teach'))) localStorage.setItem(histKey('teach'), old); localStorage.removeItem('kn-chat'); } } catch (e) {}
+  try { chat.cat = localStorage.getItem('kn-chat-cat') || 'teach'; } catch (e) {}
+  const SUGGEST = {
+    work: ['연구실 학부생 연구원 모집도 포함해 줘', '시급이 적힌 공지만 알려 줘', '지금 기준을 쉽게 설명해 줘'],
+    teach: ['보수가 없는 봉사 활동도 알려 줘', '채점·실험 조교 모집만 알려 줘', '지금 기준을 쉽게 설명해 줘'],
+    other: ['어떤 공지를 찾을지 같이 정해 줘', '보수가 있는 공지만 알려 줘', '지금 기준을 쉽게 설명해 줘']
+  };
   const CHECK = '<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const fmt = t => esc(String(t || '').replace(/\*\*(.+?)\*\*/g, '$1').trim());
   const input = $('#chatInput'), sendBtn = $('#chatSend'), scroller = $('#chatScroll');
   const toBottom = smooth => scroller.scrollTo({ top: scroller.scrollHeight, behavior: smooth && !RM ? 'smooth' : 'auto' });
+  const chatCat = () => catById(chat.cat) || cats()[0];
 
   function critHtml() {
-    const c = catNow(), kw = (c.keywords || []).length;
-    return '<div class="lab"><span>지금 찾는 공지</span><span class="tag">' + (c.custom ? '직접 설정' : '기본') + '</span></div>' +
-      '<div class="nm">' + esc(c.name) + '</div>' +
+    const c = chatCat(), kw = (c.keywords || []).length;
+    const tag = c.builtin ? (c.custom ? '직접 설정' : '기본') : '추가한 분류';
+    return '<div class="lab"><span>지금 찾는 공지</span><span class="tag">' + tag + '</span></div>' +
+      '<div class="nm" style="--dot:' + catColor(c.id) + '">' + esc(c.name) + '</div>' +
       '<div class="ds">' + esc(c.criteria) + '</div>' +
       '<div class="facts"><span class="fact dim">' + (c.requirePaid ? '보수 있는 공지만' : '무보수 명시만 제외') + '</span>' +
-      '<span class="fact dim">' + (kw ? '키워드 ' + kw + '개' : '기본 키워드') + '</span></div>';
+      '<span class="fact dim">' + (kw ? '키워드 ' + kw + '개' : (c.builtin ? '기본 키워드' : '키워드 없음')) + '</span></div>';
   }
   function msgHtml(m) {
     if (m.role === 'user') return '<div class="msg me">' + fmt(m.text) + '</div>';
@@ -866,15 +927,20 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   }
   const chatReady = () => CHAT_OK && (DEMO || !!state.status.aiEnabled);
   function renderChat() {
+    const c = chatCat();
+    chat.cat = c.id;
+    $('#chatPickName').textContent = c.name;
     $('#crit').innerHTML = critHtml();
+    const pending = chat.pending && chat.pendingCat === c.id;
     let html;
     if (!CHAT_OK) html = '<div class="keycard"><span>앱을 새 버전으로 업데이트하면 쓸 수 있어요.</span></div>';
     else if (!chatReady()) html = '<div class="keycard"><span>AI 키(Gemini 또는 Claude)가 있어야 대화할 수 있어요.</span><button class="sbtn" data-act="openKeySetup">키 입력</button></div>';
-    else if (!chat.msgs.length && !chat.pending) html = '<div class="intro">‘' + esc(catName()) + '’에 어떤 공지를 담을지 말해 주세요. 바꾼 기준은 다음 확인부터 적용돼요.</div>' +
-      '<div class="chips">' + SUGGEST.map(t => '<button class="chip" data-say="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>';
-    else html = chat.msgs.map(msgHtml).join('') + (chat.pending ? '<div class="msg ai typing" aria-label="답변 쓰는 중"><i></i><i></i><i></i></div>' : '');
+    else if (!PER_CAT && c.id !== 'teach') html = '<div class="keycard"><span>이 분류는 앱을 새 버전으로 업데이트하면 대화할 수 있어요.</span></div>';
+    else if (!chat.msgs.length && !pending) html = '<div class="intro">‘' + esc(c.name) + '’에 어떤 공지를 담을지 말해 주세요. 바꾼 기준은 다음 확인부터 적용돼요.</div>' +
+      '<div class="chips">' + (SUGGEST[c.id] || SUGGEST.other).map(t => '<button class="chip" data-say="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>';
+    else html = chat.msgs.map(msgHtml).join('') + (pending ? '<div class="msg ai typing" aria-label="답변 쓰는 중"><i></i><i></i><i></i></div>' : '');
     $('#msgs').innerHTML = html;
-    input.disabled = !chatReady();
+    input.disabled = !chatReady() || (!PER_CAT && c.id !== 'teach');
     updateSend();
   }
   function updateSend() { sendBtn.disabled = input.disabled || !!chat.pending || !input.value.trim(); }
@@ -882,8 +948,15 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const enterLast = n => enter([...$('#msgs').children].slice(-n), { dy: 4, step: 40, dur: 260 });
   const flashCrit = () => { if (!RM) $('#crit').animate([{ opacity: .45, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE }); };
 
-  function openChat() {
+  function selectChatCat(id) {
+    if (!catById(id)) id = cats()[0].id;
+    chat.cat = id;
+    chat.msgs = loadHist(id);
+    try { localStorage.setItem('kn-chat-cat', id); } catch (e) {}
+  }
+  function openChat(id) {
     state.status = api.status();
+    selectChatCat(id || chat.cat);
     chat.open = true;
     renderChat();
     const c = $('#chat'); c.classList.add('open'); c.setAttribute('aria-hidden', 'false');
@@ -892,42 +965,72 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     requestAnimationFrame(() => toBottom(false));
   }
   function closeChat() {
-    chat.open = false; disarm(); input.blur();
+    chat.open = false; closePick(); input.blur();
     const c = $('#chat'); c.classList.remove('open'); c.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('chat-open');
     render();
   }
 
+  // 대화할 분류 고르기
+  function openPick() {
+    const cur = chatCat().id;
+    $('#pickMenu').innerHTML = cats().map(c =>
+      '<button role="option" data-pick="' + esc(c.id) + '"' + (c.id === cur ? ' class="on" aria-selected="true"' : '') + '>' +
+      '<i style="--dot:' + catColor(c.id) + '"></i><span>' + esc(c.name) + '</span>' + CHECK + '</button>').join('');
+    $('#pickMenu').classList.add('open'); $('#chatPick').classList.add('open');
+  }
+  function closePick() { $('#pickMenu').classList.remove('open'); $('#chatPick').classList.remove('open'); }
+  $('#chatPick').onclick = e => { e.stopPropagation(); $('#pickMenu').classList.contains('open') ? closePick() : openPick(); };
+  $('#pickMenu').addEventListener('click', e => {
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    e.stopPropagation(); closePick();
+    if (b.dataset.pick === chat.cat) return;
+    leave($('#chatScroll')).then(() => {
+      $('#chatScroll').getAnimations().forEach(a => a.cancel());
+      selectChatCat(b.dataset.pick);
+      renderChat();
+      enter([$('#crit'), ...[...$('#msgs').children].slice(-4)], { step: 18 });
+      toBottom(false);
+    });
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('#pickMenu, #chatPick')) closePick(); }, true);
+
   function sendChat(text) {
     text = String(text || '').trim();
-    if (!text || chat.pending || !chatReady()) return;
+    if (!text || chat.pending || input.disabled) return;
     const first = !chat.msgs.length;
     chat.msgs.push({ role: 'user', text });
-    saveChat();
+    saveHist(chat.cat, chat.msgs);
     const id = 'r' + Date.now();
-    chat.pending = id;
+    chat.pending = id; chat.pendingCat = chat.cat;
     input.value = ''; grow();
     renderChat();
     if (first) enter($('#msgs').children, { dy: 4, step: 40, dur: 260 }); else enterLast(2);
     toBottom(true);
     const hist = chat.msgs.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, text: m.text }));
     if (DEMO) { setTimeout(() => window.onClaudeReply(id, demoReply(text)), 1000); return; }
-    try { A.claudeChat(id, JSON.stringify(hist)); }
+    try { if (PER_CAT) A.chatCategory(id, chat.cat, JSON.stringify(hist)); else A.claudeChat(id, JSON.stringify(hist)); }
     catch (e) { window.onClaudeReply(id, { ok: false, error: '보내지 못했어요' }); }
   }
-  // 네이티브가 답을 받으면 호출
+  // 네이티브가 답을 받으면 호출 (대화 중 다른 분류로 옮겨도 원래 분류 기록에 저장)
   window.onClaudeReply = (id, res) => {
     if (id !== chat.pending) return;
-    chat.pending = null;
+    const catId = chat.pendingCat;
+    chat.pending = null; chat.pendingCat = null;
+    const msgs = catId === chat.cat ? chat.msgs : loadHist(catId);
     let added = 1, applied = false;
     if (res && res.ok) {
       const m = { role: 'assistant', text: res.text || '' };
-      if (res.applied) { m.applied = res.applied.name; state.status.category = res.applied; applied = true; added = 2; }
-      chat.msgs.push(m);
+      if (res.applied) {
+        m.applied = res.applied.name; applied = true; added = 2;
+        const list = cats().slice(); const i = list.findIndex(c => c.id === (res.applied.id || catId));
+        if (i >= 0) list[i] = Object.assign({}, list[i], res.applied); state.status.categories = list;
+      }
+      msgs.push(m);
     } else if (res && res.error === 'nokey') state.status.aiEnabled = false;
-    else chat.msgs.push({ role: 'error', text: (res && res.error) || '답을 받지 못했어요' });
-    saveChat();
-    if (!chat.open) return;
+    else msgs.push({ role: 'error', text: (res && res.error) || '답을 받지 못했어요' });
+    saveHist(catId, msgs);
+    if (!chat.open || catId !== chat.cat) return;
     renderChat();
     enterLast(added);
     if (applied) flashCrit();
@@ -935,79 +1038,114 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   };
   // 미리보기용 가짜 답
   function demoReply(t) {
-    const cur = catNow();
-    if (/봉사|보수/.test(t)) return { ok: true, text: '보수가 없는 활동도 알리도록 바꿨어요. 다음 확인부터 적용돼요.',
-      applied: Object.assign({}, cur, { requirePaid: false, custom: true }) };
-    return { ok: true, text: '미리보기라 실제 Claude와 연결돼 있지 않아요. 앱에서는 이렇게 말하면 Claude가 기준을 정리해 바로 적용해요.' };
+    const cur = chatCat();
+    if (/봉사|보수/.test(t)) return { ok: true, text: (cur.requirePaid ? '보수가 없는 활동도 알리도록 바꿨어요.' : '보수가 확인된 공지만 알리도록 바꿨어요.') + ' 다음 확인부터 적용돼요.',
+      applied: Object.assign({}, cur, { requirePaid: !cur.requirePaid, custom: true }) };
+    return { ok: true, text: '미리보기라 실제 AI와 연결돼 있지 않아요. 앱에서는 이렇게 말하면 AI가 기준을 정리해 바로 적용해요.' };
   }
-
-  // 기본 설정: 한 번 누르면 확인, 한 번 더 누르면 되돌림
-  function disarm() { clearTimeout(chat.arm); chat.arm = null; const b = $('#chatReset'); b.classList.remove('confirm'); b.textContent = '기본 설정'; }
-  $('#chatReset').onclick = () => {
-    if (!chat.arm) {
-      if (!catNow().custom && catName() === DEFAULT_CAT.name && !chat.msgs.length) { toast('이미 기본 설정이에요'); return; }
-      const b = $('#chatReset'); b.classList.add('confirm'); b.textContent = '되돌릴까요?';
-      chat.arm = setTimeout(disarm, 2800);
-      return;
-    }
-    disarm();
-    if (DEMO) state.status.category = Object.assign({}, DEFAULT_CAT);
-    else if (typeof A.resetCategory === 'function') { try { state.status.category = JSON.parse(A.resetCategory()); } catch (e) {} }
-    chat.msgs = []; chat.pending = null; saveChat();
-    renderChat();
-    enter($('#msgs').children, { dy: 4, step: 30 });
-    flashCrit();
-    toast('기본 설정으로 되돌렸어요', 'ok');
-  };
   $('#chatBack').onclick = closeChat;
   $('#crit').onclick = () => $('#crit').classList.toggle('full');
   input.addEventListener('input', () => { grow(); updateSend(); });
   sendBtn.onclick = () => sendChat(input.value);
   addEventListener('resize', () => { if (chat.open && document.activeElement === input) toBottom(false); });
 
-  // ---------- 분류 이름 바꾸기 (알림 탭의 분류 버튼을 꾹) ----------
+  // ---------- 분류 추가·이름 바꾸기·삭제 (알림 탭: + 버튼, 분류 꾹) ----------
   const NAME_MAX = 8;   // 분류 버튼이 좁은 폰에서도 깨지지 않는 길이 (Category.NAME_MAX와 같음)
-  const rn = { open: false };
-  const rInput = $('#renameInput'), rSave = $('#renameSave');
+  const rn = { open: false, mode: 'rename', id: null, delArm: null };
+  const rInput = $('#renameInput'), rSave = $('#renameSave'), rDel = $('#renameDelete'), rDef = $('#renameDefault');
   const chars = v => [...v];
   const cleanName = v => chars(v.replace(/[\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trimStart()).slice(0, NAME_MAX).join('');
+  const DEFAULT_NAME = { work: '교내 근로', teach: '교육 활동' };
   function updateRename() {
-    const n = chars(rInput.value.trim()).length;
+    const v = rInput.value.trim(), n = chars(v).length;
     $('#renameCount').textContent = n + '/' + NAME_MAX;
     $('#renameCount').classList.toggle('full', n >= NAME_MAX);
-    rSave.disabled = !n || rInput.value.trim() === catName();
-    $('#renameDefault').style.visibility = catName() === DEFAULT_CAT.name ? 'hidden' : 'visible';
+    const taken = cats().some(c => c.name === v && c.id !== rn.id);
+    rSave.disabled = !n || taken || (rn.mode === 'rename' && v === catName(rn.id));
+    const def = DEFAULT_NAME[rn.id];
+    rDef.style.display = rn.mode === 'rename' && def && catName(rn.id) !== def ? '' : 'none';
+    rDel.style.display = rn.mode === 'rename' && cats().length > 1 && MULTI ? '' : 'none';
   }
-  function openRename() {
-    if (!DEMO && typeof A.setCategoryName !== 'function') { toast('앱을 업데이트하면 바꿀 수 있어요'); return; }
-    if (A && typeof A.haptic === 'function') A.haptic();
-    rn.open = true;
-    rInput.value = catName(); updateRename();
+  function disarmDel() { clearTimeout(rn.delArm); rn.delArm = null; rDel.classList.remove('confirm'); rDel.textContent = '삭제'; }
+  function openCatSheet(mode, id) {
+    if (mode === 'add' && !MULTI) { toast('앱을 업데이트하면 추가할 수 있어요'); return; }
+    if (mode === 'rename' && !MULTI && id !== 'teach') { toast('앱을 업데이트하면 바꿀 수 있어요'); return; }
+    if (mode === 'add' && cats().length >= (state.status.categoryMax || 12)) { toast('분류는 ' + (state.status.categoryMax || 12) + '개까지 만들 수 있어요'); return; }
+    if (A && typeof A.haptic === 'function' && mode === 'rename') A.haptic();
+    rn.open = true; rn.mode = mode; rn.id = mode === 'add' ? null : id;
+    disarmDel();
+    $('#renameTitle').textContent = mode === 'add' ? '새 분류' : '이름 바꾸기';
+    rSave.textContent = mode === 'add' ? '추가' : '저장';
+    rInput.placeholder = mode === 'add' ? '예: 연구 인턴' : '';
+    rInput.value = mode === 'add' ? '' : catName(id);
+    updateRename();
     $('#sheetBg').classList.add('open');
     const sh = $('#rename'); sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false');
-    setTimeout(() => { rInput.focus(); rInput.select(); }, RM ? 0 : 180);
+    setTimeout(() => { rInput.focus(); if (mode !== 'add') rInput.select(); }, RM ? 0 : 180);
   }
   function closeRename() {
-    rn.open = false; rInput.blur();
+    rn.open = false; rInput.blur(); disarmDel();
     $('#sheetBg').classList.remove('open');
     const sh = $('#rename'); sh.classList.remove('open'); sh.setAttribute('aria-hidden', 'true');
+  }
+  // 네이티브 결과({categories, id?, error?})를 반영
+  function applyCats(json) {
+    let r = {};
+    try { r = typeof json === 'string' ? JSON.parse(json) : json; } catch (e) {}
+    if (Array.isArray(r.categories)) state.status.categories = r.categories;
+    return r;
+  }
+  function refreshList(anim) {
+    if (state.tab !== 'match') return;
+    renderList();
+    if (anim) enter($('#list').children, { dy: 3, step: 10, dur: 220 });
   }
   function saveName(name) {
     name = cleanName(name).trim();
     if (!name) return;
-    if (DEMO) state.status.category = Object.assign({}, catNow(), { name });
+    if (rn.mode === 'add') {
+      let r;
+      if (DEMO) {
+        const c = { id: 'c' + Date.now().toString(36), name, criteria: '‘' + name + '’에 해당하는 모집·안내 공지.', requirePaid: false, keywords: [name], builtin: false, custom: true };
+        state.status.categories = cats().concat([c]); r = { id: c.id };
+      } else r = applyCats(A.addCategory(name));
+      if (r.error) { toast(r.error, 'warn'); return; }
+      closeRename();
+      state.filter = r.id;
+      refreshList(true);
+      const seg = $('#main .seg');   // 새 분류와 + 버튼이 함께 보이도록 끝까지
+      if (seg) seg.scrollTo({ left: seg.scrollWidth, behavior: RM ? 'auto' : 'smooth' });
+      toast('‘' + name + '’를 만들었어요', 'ok');
+      // AI가 있으면 바로 기준을 정하는 대화로
+      if (chatReady() && PER_CAT) setTimeout(() => openChat(r.id), RM ? 0 : 450);
+      return;
+    }
+    if (DEMO) state.status.categories = cats().map(c => c.id === rn.id ? Object.assign({}, c, { name }) : c);
+    else if (MULTI) applyCats(A.renameCategory(rn.id, name));
     else { try { state.status.category = JSON.parse(A.setCategoryName(name)); } catch (e) { toast('바꾸지 못했어요', 'warn'); return; } }
+    const id = rn.id;
     closeRename();
     if (state.tab === 'match') {
-      const b = $('#main .seg button[data-filter="teach"]');
+      const b = $('#main .seg button[data-filter="' + id + '"]');
       if (b) {
-        b.firstChild.textContent = catName();
+        b.firstChild.textContent = catName(id);
         placePill($('#main .seg'), true);
         if (!RM) b.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 300, easing: 'ease' });
       }
-      $('#list').querySelectorAll('.cat.teach').forEach(c => { c.textContent = catName(); });
+      $('#list').querySelectorAll('.cat[data-cat="' + id + '"]').forEach(c => { c.textContent = catName(id); });
     }
-    toast('‘' + catName() + '’로 바꿨어요', 'ok');
+    toast('‘' + catName(id) + '’로 바꿨어요', 'ok');
+  }
+  function deleteCat() {
+    if (!rn.delArm) { rDel.classList.add('confirm'); rDel.textContent = '삭제할까요?'; rn.delArm = setTimeout(disarmDel, 2800); return; }
+    const id = rn.id, name = catName(id);
+    if (DEMO) state.status.categories = cats().filter(c => c.id !== id);
+    else applyCats(A.deleteCategory(id));
+    try { localStorage.removeItem(histKey(id)); } catch (e) {}
+    closeRename();
+    if (state.filter === id) state.filter = 'all';
+    refreshList(true);
+    toast('‘' + name + '’를 지웠어요', 'ok');
   }
   rInput.addEventListener('input', () => {
     const v = cleanName(rInput.value);
@@ -1016,9 +1154,10 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   });
   rInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!rSave.disabled) saveName(rInput.value); } });
   rSave.onclick = () => saveName(rInput.value);
+  rDel.onclick = deleteCat;
+  rDef.onclick = () => { rInput.value = DEFAULT_NAME[rn.id] || ''; saveName(rInput.value); };
   $('#renameCancel').onclick = closeRename;
   $('#sheetBg').onclick = closeRename;
-  $('#renameDefault').onclick = () => saveName(DEFAULT_CAT.name);
 
   // ---------- 업데이트 확인 ----------
   function checkUpdate() {

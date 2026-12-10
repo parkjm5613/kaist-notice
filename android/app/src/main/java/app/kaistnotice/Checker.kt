@@ -75,13 +75,14 @@ object Checker {
             // 방금 로그인에 성공했는데도 '로그인 안 됨'이면 포털 쪽 문제 → 로그인 반복(인증 메일 폭탄) 방지
             if (System.currentTimeMillis() - Store.getLong(app, "lastLoginOk") < 20 * 60_000L) {
                 Store.setStatus(app, "state", "error")
-                Store.setStatus(app, "lastError", "${Store.now()} 로그인 직후에도 포털이 응답하지 않음 (${e.message})")
+                Store.setStatus(app, "lastError", "${Store.now()} portal still rejects session right after login (${e.message})")
                 Store.diag(app, "check: session error again within 20 min of login, skip re-login: ${e.message}")
                 return "포털 응답 오류"
             }
             val login = headlessLogin(app)
             if (login.ok) Store.setLong(app, "lastLoginOk", System.currentTimeMillis())
             Store.setStatus(app, "lastLogin", "${Store.now()} ${if (login.ok) "성공" else "실패: ${login.reason}"}")
+            Store.diag(app, "check: login ${if (login.ok) "ok" else "failed: ${login.code.ifBlank { "unknown" }}"}")
             if (!login.ok) {
                 if (login.badCredentials) Store.setFlag(app, "loginBlocked", true)
                 Store.setStatus(app, "state", "loginFailed")
@@ -121,7 +122,7 @@ object Checker {
         try {
             LoginDriver(ctx, web).run()
         } catch (e: Exception) {
-            LoginResult(false, "예외: ${e.message}")
+            LoginResult(false, "예외: ${e.message}", code = "exception: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
             web.stopLoading()
             web.destroy()
@@ -189,6 +190,7 @@ object Checker {
         }
         Store.addNotices(ctx, processed)
         Store.addKnown(ctx, newRows.keys)
+        if (processed.isNotEmpty()) Store.diag(ctx, "check: new=${processed.size} notify=$hits review=${processed.count { it.optBoolean("review") }}")
         return "새 공지 ${processed.size}개 · 알림 ${hits}개"
     }
 }

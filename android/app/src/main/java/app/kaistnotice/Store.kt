@@ -89,15 +89,56 @@ object Store {
     fun intervalMin(ctx: Context): Int = prefs(ctx).getInt("interval", 15).coerceAtLeast(15)
     fun setIntervalMin(ctx: Context, v: Int) = prefs(ctx).edit().putInt("interval", v.coerceIn(15, 180)).apply()
 
-    /** 두 번째 알림 분류 (Claude 대화로 바꾼 값, 없으면 기본 '교육 활동') */
-    fun category(ctx: Context): Category {
-        val raw = prefs(ctx).getString("category", null) ?: return Category.DEFAULT
-        return try { Category.parse(JSONObject(raw)) ?: Category.DEFAULT } catch (e: Exception) { Category.DEFAULT }
+    // ---------- 알림 분류 목록 ----------
+    /** 저장된 분류 목록 (없으면 기본: 교내 근로, 교육 활동). 예전 버전의 '교육 활동' 단일 설정도 옮겨 옴 */
+    fun categories(ctx: Context): List<Category> {
+        val p = prefs(ctx)
+        val raw = p.getString("categories", null)
+        if (raw != null) {
+            try {
+                val arr = JSONArray(raw)
+                val list = (0 until arr.length()).mapNotNull { Category.parse(arr.optJSONObject(it)) }
+                    .distinctBy { it.id }
+                if (list.isNotEmpty()) return list
+            } catch (e: Exception) {}
+        }
+        val oldTeach = p.getString("category", null)?.let {
+            try { Category.parse(JSONObject(it).put("id", Category.TEACH_ID), Category.TEACH) } catch (e: Exception) { null }
+        }
+        return listOf(Category.WORK, oldTeach ?: Category.TEACH)
     }
-    fun setCategory(ctx: Context, c: Category) {
-        if (c.isDefault) resetCategory(ctx) else prefs(ctx).edit().putString("category", c.toJson().toString()).apply()
+
+    fun setCategories(ctx: Context, list: List<Category>) {
+        val arr = JSONArray()
+        list.take(Category.MAX_COUNT).forEach { arr.put(it.toJson()) }
+        prefs(ctx).edit().putString("categories", arr.toString()).remove("category").apply()
     }
-    fun resetCategory(ctx: Context) = prefs(ctx).edit().remove("category").apply()
+
+    fun category(ctx: Context, id: String): Category? = categories(ctx).firstOrNull { it.id == id }
+
+    /** 같은 id의 분류를 바꾸거나, 없으면 뒤에 추가 */
+    fun putCategory(ctx: Context, c: Category) {
+        val list = categories(ctx).toMutableList()
+        val i = list.indexOfFirst { it.id == c.id }
+        if (i >= 0) list[i] = c else list.add(c)
+        setCategories(ctx, list)
+    }
+
+    fun removeCategory(ctx: Context, id: String) {
+        val list = categories(ctx).filter { it.id != id }
+        if (list.isNotEmpty()) setCategories(ctx, list)
+    }
+
+    /** 공지 판단에 쓸 AI: "gemini" | "claude" (둘 다 키가 있을 때만 의미 있음) */
+    fun aiPrefer(ctx: Context): String = prefs(ctx).getString("aiPrefer", "gemini") ?: "gemini"
+    fun setAiPrefer(ctx: Context, v: String) = prefs(ctx).edit().putString("aiPrefer", if (v == "claude") "claude" else "gemini").apply()
+
+    /** 예전 버전에서 한국어로 남은 기록은 한 번만 비움 (이후 기록은 영어) */
+    fun migrateDiag(ctx: Context) {
+        if (getFlag(ctx, "diagEnglish")) return
+        clearDiag(ctx)
+        setFlag(ctx, "diagEnglish", true)
+    }
 
     fun now(): String = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.KOREA).format(Date())
 

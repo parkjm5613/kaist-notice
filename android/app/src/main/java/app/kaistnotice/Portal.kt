@@ -8,8 +8,8 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-class SessionExpired(msg: String = "포털 세션 만료") : Exception(msg)
-class DeletedPost : Exception("삭제된 공지")
+class SessionExpired(msg: String = "portal session expired") : Exception(msg)
+class DeletedPost : Exception("deleted post")
 
 /**
  * KAIST 포털 공지 API.
@@ -41,12 +41,12 @@ object Portal {
             val body = (if (code >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.use { it.readText() } ?: ""
             if (!ct.contains("json", ignoreCase = true)) {
                 if (body.contains("서비스 이용에 불편을 드려 죄송합니다")) throw DeletedPost()
-                throw SessionExpired("JSON 아님 (HTTP $code)")
+                throw SessionExpired("non-JSON response (HTTP $code)")
             }
             if (code >= 400) {
                 Store.diag(ctx, "portal: HTTP $code (${url.substringAfter("/wz/api/")}): ${body.take(200).replace('\n', ' ')}")
                 if (authProbe) throw SessionExpired("HTTP $code")
-                throw RuntimeException("포털 HTTP $code")
+                throw RuntimeException("portal HTTP $code")
             }
             return body
         } finally {

@@ -4,7 +4,7 @@ import android.content.Context
 import org.json.JSONObject
 
 data class Judgement(
-    val category: String,        // work | teach | none
+    val category: String,        // 분류 id (work, teach, 추가한 분류) | none
     val paid: Boolean?,          // 보수 있음/없음/미상
     val undergradOk: Boolean = true,
     val role: String = "",
@@ -21,9 +21,9 @@ data class Judgement(
         get() = when {
             review -> false
             !undergradOk -> false
-            category == "work" -> paid != false
-            category == "teach" -> if (requirePaid) paid == true else paid != false
-            else -> false
+            category == "none" || category.isBlank() -> false
+            requirePaid -> paid == true
+            else -> paid != false
         }
 }
 
@@ -38,59 +38,72 @@ object Classifier {
     // AI가 있을 때 본문을 읽혀 볼 공지 (사람을 찾거나 돈·역할 이야기가 있는 공지는 거의 다)
     private val AI_WIDE = Regex("모집|선발|채용|구인|구함|구합니다|모십니다|찾습니다|지원|신청|참여|보조|도우미|인력|조교|튜터|멘토|강사|알바|근로|수당|활동비|장학|사례|시급|급여|봉사|스태프|요원", RegexOption.IGNORE_CASE)
 
-    /** AI에 보낼 후보인지 (비용 절감용, 넓게). 사용자 키워드가 있으면 기본 역할 키워드 대신 그것을 씀 */
-    fun prefilter(title: String, body: String, cat: Category = Category.DEFAULT): Boolean {
+    /** 규칙으로 이 분류에 해당하는지 (기본 분류는 내장 규칙, 키워드가 있으면 키워드) */
+    private fun ruleHit(c: Category, title: String, body: String): Boolean {
+        val t = "$title\n$body"
+        val kw = c.keywordRegex()
+        if (kw != null) return kw.containsMatchIn(title) || (kw.containsMatchIn(body) && RECRUIT.containsMatchIn(title))
+        return when (c.id) {
+            Category.WORK_ID -> WORK.containsMatchIn(title) || (WORK.containsMatchIn(body) && RECRUIT.containsMatchIn(title))
+            Category.TEACH_ID -> {
+                val learnerOnly = LEARNER.containsMatchIn(title) && !ROLE.containsMatchIn(title)
+                !learnerOnly && ROLE.containsMatchIn(t) && RECRUIT.containsMatchIn(t)
+            }
+            else -> false
+        }
+    }
+
+    /** AI 없이 규칙만으로 볼 후보인지 */
+    fun prefilter(title: String, body: String, cats: List<Category> = Category.DEFAULTS): Boolean {
         val t = "$title\n$body"
         if (WORK.containsMatchIn(t)) return true
         if (RECRUIT.containsMatchIn(title) && PAY.containsMatchIn(t)) return true
-        val kw = cat.keywordRegex()
-        return if (kw == null) ROLE.containsMatchIn(t) && RECRUIT.containsMatchIn(t) else kw.containsMatchIn(t)
+        if (ROLE.containsMatchIn(t) && RECRUIT.containsMatchIn(t)) return true
+        return cats.any { c -> c.keywordRegex()?.containsMatchIn(t) == true }
     }
 
-    fun rules(title: String, body: String, cat: Category = Category.DEFAULT): Judgement {
+    fun rules(title: String, body: String, cats: List<Category> = Category.DEFAULTS): Judgement {
         val t = "$title\n$body"
-        if (WORK.containsMatchIn(title) || (WORK.containsMatchIn(body) && RECRUIT.containsMatchIn(title))) {
-            return Judgement("work", if (UNPAID.containsMatchIn(t)) false else true, reason = "근로/아르바이트 키워드")
-        }
-        val paid = if (UNPAID.containsMatchIn(t)) false else PAY.containsMatchIn(t)
-        val kw = cat.keywordRegex()
-        if (kw == null) {
-            val learnerOnly = LEARNER.containsMatchIn(title) && !ROLE.containsMatchIn(title)
-            if (!learnerOnly && ROLE.containsMatchIn(t) && RECRUIT.containsMatchIn(t)) {
-                return Judgement("teach", paid, requirePaid = cat.requirePaid,
-                    reason = if (paid) "${cat.name} 모집 + 보수 언급" else "${cat.name} 모집, 보수 없음/미상")
-            }
-        } else if (kw.containsMatchIn(title) || (kw.containsMatchIn(body) && RECRUIT.containsMatchIn(title))) {
-            return Judgement("teach", paid, requirePaid = cat.requirePaid, reason = "${cat.name} 키워드")
+        val paidMention = if (UNPAID.containsMatchIn(t)) false else PAY.containsMatchIn(t)
+        for (c in cats) {
+            if (!ruleHit(c, title, body)) continue
+            // 교내 근로(기본 규칙)는 무보수가 명시되지 않으면 보수 있음으로 봄
+            val paid = if (c.id == Category.WORK_ID && c.keywordRegex() == null) !UNPAID.containsMatchIn(t) else paidMention
+            return Judgement(c.id, paid, requirePaid = c.requirePaid,
+                reason = if (paid) "${c.name} 키워드 + 보수 언급" else "${c.name} 키워드, 보수 없음/미상")
         }
         return Judgement("none", null, reason = "해당 없음")
     }
 
-    private fun systemPrompt(cat: Category): String = """너는 KAIST 포털 공지를 분류한다. 사용자는 KAIST 학부 1학년이다.
+    private fun systemPrompt(cats: List<Category>): String {
+        val lines = cats.joinToString("\n") { "- \"${it.id}\": 「${it.name}」 — ${it.criteria}" }
+        val ids = (cats.map { it.id } + "none").joinToString("|")
+        return """너는 KAIST 포털 공지를 분류한다. 사용자는 KAIST 학부 1학년이다.
 아래 공지를 읽고 JSON 하나만 출력하라. 다른 텍스트 금지.
 
-category:
-- "work": 교내에서 돈을 버는 일자리·근로 모집 (근로장학생, 학생근로, 아르바이트, 사무/연구 보조 등). 장학금 수혜 신청은 work가 아니다.
-- "teach": 「${cat.name}」 — ${cat.criteria}
-- "none": 위 둘 다 아닌 것 (단순 행사 안내 등).
-work와 teach에 모두 해당하면 teach.
+category: 아래 분류 중 공지가 해당하는 것의 id. 어디에도 해당하지 않으면 "none".
+$lines
+여러 분류에 해당하면 가장 구체적으로 맞는 하나를 고른다. 키워드가 아니라 공지의 실제 내용과 맥락으로 판단한다.
 
 paid: 보수(시급, 수당, 활동비, 장학금 지급, 사례비, 인건비 등)를 준다는 내용이 있으면 true, 무보수가 명시되면 false, 언급 없으면 null.
 undergrad_ok: 학부생 지원 불가(대학원생만 등)가 명시되면 false, 아니면 true.
 
-형식: {"category":"work|teach|none","paid":true|false|null,"undergrad_ok":true|false,"role":"역할 한 줄","pay":"보수 정보 한 줄 또는 빈 문자열","deadline":"마감일 또는 빈 문자열","reason":"판단 근거 한 줄"}"""
+형식: {"category":"$ids","paid":true|false|null,"undergrad_ok":true|false,"role":"역할 한 줄","pay":"보수 정보 한 줄 또는 빈 문자열","deadline":"마감일 또는 빈 문자열","reason":"판단 근거 한 줄"}"""
+    }
 
     const val DEFAULT_MODEL = "claude-haiku-5-5"
 
-    private fun ai(ctx: Context, cat: Category, board: String, dept: String, title: String, body: String): Judgement {
+    private fun ai(ctx: Context, cats: List<Category>, board: String, dept: String, title: String, body: String): Judgement {
         val engine = Ai.provider(ctx)?.label ?: ""
-        val text = Ai.complete(ctx, systemPrompt(cat),
+        val text = Ai.complete(ctx, systemPrompt(cats),
             listOf(Ai.Msg("user", "게시판: $board\n작성부서: $dept\n제목: $title\n\n본문:\n${body.take(4000)}")),
             maxTokens = 400, json = true, claudeModel = DEFAULT_MODEL)
-        val m = Regex("\\{[\\s\\S]*\\}").find(text) ?: throw RuntimeException("AI 응답 파싱 실패")
+        val m = Regex("\\{[\\s\\S]*\\}").find(text) ?: throw RuntimeException("AI reply is not JSON: ${text.take(120)}")
         val j = JSONObject(m.value)
+        val id = j.optString("category", "none")
+        val cat = cats.firstOrNull { it.id == id }
         return Judgement(
-            category = j.optString("category", "none"),
+            category = cat?.id ?: "none",
             paid = if (j.isNull("paid") || !j.has("paid")) null else j.optBoolean("paid"),
             undergradOk = j.optBoolean("undergrad_ok", true),
             role = j.optString("role"),
@@ -98,28 +111,28 @@ undergrad_ok: 학부생 지원 불가(대학원생만 등)가 명시되면 false
             deadline = j.optString("deadline"),
             reason = j.optString("reason"),
             by = "ai",
-            requirePaid = cat.requirePaid,
+            requirePaid = cat?.requirePaid ?: true,
             engine = engine
         )
     }
 
     fun classify(ctx: Context, board: String, dept: String, title: String, body: String): Judgement {
-        val cat = Store.category(ctx)
+        val cats = Store.categories(ctx)
         val hasAi = Ai.provider(ctx) != null
         // AI가 있으면 넓게(맥락은 AI가 판단), 없으면 규칙용 좁은 필터
-        val candidate = if (hasAi) prefilter(title, body, cat) || AI_WIDE.containsMatchIn("$title\n$body") else prefilter(title, body, cat)
+        val candidate = prefilter(title, body, cats) || (hasAi && AI_WIDE.containsMatchIn("$title\n$body"))
         if (!candidate) return Judgement("none", null, reason = "키워드 사전필터 불통과", by = "filter")
-        if (!hasAi) return rules(title, body, cat)
+        if (!hasAi) return rules(title, body, cats)
         return try {
-            val j = ai(ctx, cat, board, dept, title, body)
-            val r = rules(title, body, cat)
+            val j = ai(ctx, cats, board, dept, title, body)
+            val r = rules(title, body, cats)
             // 안전망: AI는 아니라는데 키워드 규칙은 맞다고 보면 버리지 않고 '확인 필요'로 남김 (푸시 알림은 없음)
             if (!j.notify && r.notify) r.copy(review = true, by = "ai", engine = j.engine,
                 reason = "AI는 해당 없음으로 봤어요: ${j.reason.ifBlank { "-" }} (키워드로는 해당돼 확인 필요)")
             else j
         } catch (e: Exception) {
             Store.diag(ctx, "classify: AI failed, fallback to rules: ${e.message}")
-            rules(title, body, cat).copy(reason = "AI 판단 실패, 키워드로 판단")
+            rules(title, body, cats).copy(reason = "AI 판단 실패, 키워드로 판단")
         }
     }
 }

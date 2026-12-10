@@ -25,7 +25,7 @@ object Notifier {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_MATCH, "공지 알림", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "교내 근로·사용자 지정 분류 공지"
+            description = "알림 분류에 맞는 공지"
         })
         nm.createNotificationChannel(NotificationChannel(CH_STATUS, "앱 상태", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "자동 로그인 실패 등"
@@ -48,7 +48,11 @@ object Notifier {
         return PendingIntent.getActivity(ctx, req, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    fun label(ctx: Context, category: String) = if (category == "work") "💰 교내 근로" else "🧑‍🏫 ${Store.category(ctx).name}"
+    fun label(ctx: Context, category: String): String {
+        val name = Store.category(ctx, category)?.name ?: "공지"
+        val icon = when (category) { Category.WORK_ID -> "💰"; Category.TEACH_ID -> "🧑‍🏫"; else -> "📌" }
+        return "$icon $name"
+    }
 
     fun notice(ctx: Context, n: JSONObject) {
         if (!allowed(ctx)) return

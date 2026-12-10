@@ -7,7 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * AI 호출 한 곳으로 모음. Claude 키가 있으면 Claude, 없고 Gemini 키가 있으면 Gemini.
+ * AI 호출 한 곳으로 모음. 키가 있는 쪽을 쓰고, 둘 다 있으면 계정 설정에서 고른 쪽을 쓴다.
  * 키는 이 파일 안에서만 쓰고 웹 화면으로는 절대 나가지 않는다.
  */
 object Ai {
@@ -18,10 +18,16 @@ object Ai {
     /** code: HTTP 상태 (네트워크 오류는 0) */
     class AiException(val code: Int, message: String) : RuntimeException(message)
 
-    fun provider(ctx: Context): Provider? = when {
-        !Secrets.get(ctx, Secrets.CLAUDE_KEY).isNullOrBlank() -> Provider.CLAUDE
-        !Secrets.get(ctx, Secrets.GEMINI_KEY).isNullOrBlank() -> Provider.GEMINI
-        else -> null
+    /** 키가 하나면 그것, 둘 다 있으면 계정 설정에서 고른 쪽 (기본 Gemini) */
+    fun provider(ctx: Context): Provider? {
+        val claude = !Secrets.get(ctx, Secrets.CLAUDE_KEY).isNullOrBlank()
+        val gemini = !Secrets.get(ctx, Secrets.GEMINI_KEY).isNullOrBlank()
+        return when {
+            claude && gemini -> if (Store.aiPrefer(ctx) == "claude") Provider.CLAUDE else Provider.GEMINI
+            claude -> Provider.CLAUDE
+            gemini -> Provider.GEMINI
+            else -> null
+        }
     }
 
     /** 시스템 지시 + 대화로 답 한 개를 받음. json=true면 JSON 하나만 달라고 요청 */

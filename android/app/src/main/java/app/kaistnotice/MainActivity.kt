@@ -74,6 +74,7 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
         }
         Scheduler.schedule(this)
+        Store.migrateDiag(this)
         // 새 방식 뒤로가기: 화면이 처리하지 않으면 앱을 뒤로 보냄 (기존 기본 동작과 같음)
         Ui.onBack(this) {
             web.evaluateJavascript("(window.onBack && window.onBack()) ? 'handled' : ''") { r ->
@@ -128,6 +129,35 @@ class MainActivity : Activity() {
         src == "com.android.vending"
     } catch (e: Exception) { false }
 
+    /** 복사용 진단 보고서 (영어). 계정·비밀번호·키·인증번호는 넣지 않는다 */
+    private fun diagnosticsReport(): String {
+        fun st(k: String) = Store.getStatus(this, k).ifBlank { "-" }
+        val notices = Store.loadNotices(this)
+        val cats = Store.categories(this)
+        val ai = Ai.provider(this)
+        val sb = StringBuilder()
+        sb.append("=== KAIST Notice diagnostics ===\n")
+        sb.append("time: ${Store.now()} (KST)\n")
+        sb.append("app: ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE}), installer=${if (fromPlay()) "play" else "sideload"}\n")
+        sb.append("device: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n")
+        sb.append("--- state ---\n")
+        sb.append("state=${st("state")} session=${st("session")} running=${st("running")} rejudging=${st("rejudging")}\n")
+        sb.append("lastAttempt=${st("lastAttempt")} lastCheck=${st("lastCheck")} nextAlarm=${st("nextAlarm")}\n")
+        sb.append("lastLogin=${st("lastLogin")}\n")
+        sb.append("lastError=${st("lastError")}\n")
+        sb.append("configured=${Secrets.portalConfigured(this)} loginBlocked=${Store.getFlag(this, "loginBlocked")} ")
+        sb.append("batteryExempt=${batteryExempt()} notifAllowed=${Notifier.allowed(this)} interval=${Store.intervalMin(this)}min theme=${Store.themeMode(this)}\n")
+        sb.append("ai=${ai?.label ?: "none"} prefer=${Store.aiPrefer(this)} geminiKey=${Secrets.has(this, Secrets.GEMINI_KEY)} claudeKey=${Secrets.has(this, Secrets.CLAUDE_KEY)} geminiModel=${st("geminiModel")}\n")
+        sb.append("--- categories (${cats.size}) ---\n")
+        cats.forEach { sb.append("${it.id}: name=\"${it.name}\" requirePaid=${it.requirePaid} keywords=${it.keywords.size} default=${it.rulesDefault}\n") }
+        sb.append("--- notices ---\n")
+        sb.append("stored=${notices.size} notify=${notices.count { it.optBoolean("notify") }} review=${notices.count { it.optBoolean("review") }} ")
+        sb.append("byAi=${notices.count { it.optString("by") == "ai" }} byRule=${notices.count { it.optString("by") == "rule" }}\n")
+        sb.append("--- log (newest last) ---\n")
+        sb.append(Store.readDiag(this).takeLast(15_000))
+        return sb.toString()
+    }
+
     private fun batteryExempt(): Boolean =
         getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
 
@@ -173,7 +203,10 @@ class MainActivity : Activity() {
             s.put("apkUrl", BuildConfig.APK_URL)
             s.put("theme", Store.themeMode(ctx))
             s.put("dark", Ui.isDark(ctx))
-            s.put("category", Store.category(ctx).toJson())
+            val cats = JSONArray().also { arr -> Store.categories(ctx).forEach { arr.put(it.toJson()) } }
+            s.put("categories", cats)
+            s.put("categoryMax", Category.MAX_COUNT)
+            s.put("aiPrefer", Store.aiPrefer(ctx))
             s.put("chat", true)
             s.put("fromPlay", fromPlay())
             return s.toString()
@@ -181,6 +214,9 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun checkNow() = Scheduler.runNow(ctx, "manual")
+
+        @JavascriptInterface
+        fun setAiPrefer(v: String) { Store.setAiPrefer(ctx, v) }
 
         @JavascriptInterface
         fun setInterval(min: Int) { Store.setIntervalMin(ctx, min); Scheduler.schedule(ctx) }
@@ -195,12 +231,13 @@ class MainActivity : Activity() {
             Ui.sheetOpenedLegacy(ctx)
         }
 
-        /** Claude 대화: 결과는 window.onClaudeReply(reqId, result)로 돌려줌 (키는 웹으로 나가지 않음) */
+        /** 개인 커스텀 대화 (고른 분류): 결과는 window.onClaudeReply(reqId, result)로 돌려줌 (키는 웹으로 나가지 않음) */
         @JavascriptInterface
-        fun claudeChat(reqId: String, historyJson: String) {
+        fun chatCategory(reqId: String, catId: String, historyJson: String) {
             Thread {
-                val res = try { ClaudeChat.send(ctx, historyJson) } catch (e: Exception) {
-                    JSONObject().put("ok", false).put("error", "오류: ${e.message}")
+                val res = try { ClaudeChat.send(ctx, catId, historyJson) } catch (e: Exception) {
+                    Store.diag(ctx, "chat: ${e.javaClass.simpleName}: ${e.message}")
+                    JSONObject().put("ok", false).put("error", "오류가 났어요")
                 }
                 runOnUiThread {
                     web.evaluateJavascript("window.onClaudeReply && window.onClaudeReply(${JSONObject.quote(reqId)}, $res)", null)
@@ -208,21 +245,60 @@ class MainActivity : Activity() {
             }.start()
         }
 
-        /** 두 번째 분류를 이름까지 기본('교육 활동')으로 되돌림 */
+        /** 예전 화면용 (교육 활동 대화) */
         @JavascriptInterface
-        fun resetCategory(): String {
-            Store.resetCategory(ctx)
-            Store.diag(ctx, "category reset to default")
-            return Store.category(ctx).toJson().toString()
+        fun claudeChat(reqId: String, historyJson: String) = chatCategory(reqId, Category.TEACH_ID, historyJson)
+
+        private fun categoriesJson(extra: JSONObject = JSONObject()): String {
+            val arr = JSONArray()
+            Store.categories(ctx).forEach { arr.put(it.toJson()) }
+            return extra.put("categories", arr).toString()
         }
 
-        /** 두 번째 분류 이름 바꾸기 (최대 Category.NAME_MAX 글자) */
+        /** 분류 추가 (이름만, 기준은 대화로) → {categories, id} 또는 {categories, error} */
         @JavascriptInterface
-        fun setCategoryName(name: String): String {
+        fun addCategory(name: String): String {
             val n = Category.cleanName(name)
-            if (n.isNotEmpty()) Store.setCategory(ctx, Store.category(ctx).copy(name = n))
-            return Store.category(ctx).toJson().toString()
+            val list = Store.categories(ctx)
+            if (n.isEmpty()) return categoriesJson(JSONObject().put("error", "이름을 입력해 주세요"))
+            if (list.size >= Category.MAX_COUNT) return categoriesJson(JSONObject().put("error", "분류는 ${Category.MAX_COUNT}개까지 만들 수 있어요"))
+            if (list.any { it.name == n }) return categoriesJson(JSONObject().put("error", "같은 이름이 있어요"))
+            val c = Category.newCustom(n)
+            Store.putCategory(ctx, c)
+            Store.diag(ctx, "category added: ${c.id}")
+            return categoriesJson(JSONObject().put("id", c.id))
         }
+
+        @JavascriptInterface
+        fun renameCategory(id: String, name: String): String {
+            val n = Category.cleanName(name)
+            val c = Store.category(ctx, id)
+            if (c != null && n.isNotEmpty()) Store.putCategory(ctx, c.copy(name = n))
+            return categoriesJson()
+        }
+
+        @JavascriptInterface
+        fun deleteCategory(id: String): String {
+            if (Store.categories(ctx).size > 1) {
+                Store.removeCategory(ctx, id)
+                Store.diag(ctx, "category deleted: $id")
+            }
+            return categoriesJson()
+        }
+
+        /** 기본 분류(교내 근로·교육 활동)를 처음 상태로 */
+        @JavascriptInterface
+        fun resetCategoryById(id: String): String {
+            Category.defaultOf(id)?.let { Store.putCategory(ctx, it) }
+            return categoriesJson()
+        }
+
+        /** 예전 화면용 */
+        @JavascriptInterface
+        fun resetCategory(): String { resetCategoryById(Category.TEACH_ID); return (Store.category(ctx, Category.TEACH_ID) ?: Category.TEACH).toJson().toString() }
+
+        @JavascriptInterface
+        fun setCategoryName(name: String): String { renameCategory(Category.TEACH_ID, name); return (Store.category(ctx, Category.TEACH_ID) ?: Category.TEACH).toJson().toString() }
 
         @JavascriptInterface
         fun openLoginTest() = runOnUiThread { startActivity(Intent(ctx, LoginTestActivity::class.java)); Ui.sheetOpenedLegacy(ctx) }
@@ -274,12 +350,11 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun getDiagnostics(): String = Store.readDiag(ctx).takeLast(20_000)
+        fun getDiagnostics(): String = diagnosticsReport()
 
         @JavascriptInterface
         fun copyDiagnostics() = runOnUiThread {
-            val text = "app ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) / Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) / ${Build.MANUFACTURER} ${Build.MODEL}\n" +
-                getStatus() + "\n\n" + Store.readDiag(ctx).takeLast(15_000)
+            val text = diagnosticsReport()
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("diagnostics", text))
         }
 
