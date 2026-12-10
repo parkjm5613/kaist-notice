@@ -15,9 +15,8 @@ object Checker {
     private val mutex = Mutex()
     private const val NEW_WINDOW = 50        // 확인할 때 받는 최근 공지 수
     private const val FIRST_RUN_NEW = 10     // 첫 실행에서 '새 공지'로 칠 개수
-    /** 과거 공지 채우기: 한 번 확인할 때 쓸 시간과 AI 판단 최대 개수 (작업 시간 제한 10분 안에서) */
-    private const val BACKFILL_BUDGET_MS = 240_000L
-    private const val BACKFILL_AI_MAX = 300
+    /** 과거 공지 채우기(목록만): 한 번 확인할 때 쓸 최대 시간 */
+    private const val BACKFILL_BUDGET_MS = 120_000L
     /** 과거 공지 채우기에서 한 쪽에 받을 목록 크기 */
     private const val PAGE_SIZE = 500
 
@@ -193,15 +192,15 @@ object Checker {
         Store.addNotices(ctx, processed)
         Store.addKnown(ctx, newRows.keys)
         if (processed.isNotEmpty()) Store.diag(ctx, "check: new=${processed.size} notify=$hits waiting=${processed.count { it.optBoolean("aiPending") }}")
-        // AI를 못 써서 판단을 미뤄 둔 공지를, AI를 쓸 수 있게 되면 판단
-        try { catchUpAi(ctx) } catch (e: SessionExpired) {} catch (e: Exception) {
-            Store.diag(ctx, "ai catch-up: ${e.javaClass.simpleName}: ${e.message}")
-        }
-        // 새 공지를 다 본 뒤, 남는 시간에 과거 공지도 조금씩 채움 (알림은 보내지 않음)
+        // 과거 공지를 목록만 빠르게 채움 (알림 없음)
         try { backfill(ctx) } catch (e: SessionExpired) {
             Store.diag(ctx, "backfill: session expired, will continue next check")
         } catch (e: Exception) {
             Store.diag(ctx, "backfill: ${e.javaClass.simpleName}: ${e.message}")
+        }
+        // AI 판단 대기 공지를 AI를 쓸 수 있을 때 판단 (최신순, 시간 안에서)
+        try { catchUpAi(ctx) } catch (e: SessionExpired) {} catch (e: Exception) {
+            Store.diag(ctx, "ai catch-up: ${e.javaClass.simpleName}: ${e.message}")
         }
         val waiting = processed.count { it.optBoolean("aiPending") }
         return "새 공지 ${processed.size}개 · 알림 ${hits}개" + if (waiting > 0) " · AI 판단 대기 ${waiting}개" else ""
@@ -229,7 +228,13 @@ object Checker {
             if (System.currentTimeMillis() - start > CATCH_UP_BUDGET_MS) break
             if (n.optBoolean("noBody") || bodyText(ctx, n).isBlank()) {      // 본문이 없으면(목록만 받았거나 정리됨) 본문부터
                 val d = try { Portal.detail(ctx, n.optLong("id")) } catch (e: SessionExpired) { throw e } catch (e: Exception) { null }
-                d?.str("pstCn")?.takeIf { it.isNotBlank() }?.let { n.put("html", it); n.remove("noBody") }
+                if (d == null) {          // 본문을 못 받음 → 본문 없이 판단하지 않고 다음 확인 때 다시
+                    n.put("aiTries", n.optInt("aiTries") + 1); updated.add(n)
+                    if (++failsInRow >= 3) break
+                    continue
+                }
+                d.str("pstCn").takeIf { it.isNotBlank() }?.let { n.put("html", it) }
+                n.remove("noBody")
             }
             val j = Classifier.classify(ctx, n.str("board"), n.str("dept"), n.str("title"), bodyText(ctx, n))
             if (j.aiPending) {
@@ -305,23 +310,31 @@ object Checker {
     }
 
     /**
-     * 과거 공지 채우기 (알림 없이), 목록을 500개씩 쪽 단위로 내려가며.
-     *  - 분류 검색 범위 안의 공지: 본문을 받아 판단 (AI 사용)
-     *  - 그보다 오래됐지만 전체 공지 범위 안: 목록 정보만 (AI·본문 없음)
+     * 과거 공지 채우기 (알림 없이), 목록을 500개씩 쪽 단위로 내려가며 목록 정보만 빠르게 받음.
+     * 1년 치도 목록 요청 몇 번이면 끝나서 전체 공지가 바로 채워짐 (본문은 열 때 받음).
+     * 항목 검색 범위 안의 공지는 'AI 판단 대기'로 넣어 두고, catchUpAi가 본문을 받아 AI로 차례로 판단.
      * 가장 먼 범위에 닿으면 멈추고, 어디까지 했는지 기억했다가 다음 확인 때 이어서 함.
      */
     private fun backfill(ctx: Context) {
         val start = System.currentTimeMillis()
         val day = 86_400_000L
-        val aiCut = start - Store.maxCategoryRangeDays(ctx) * day        // 이보다 새 공지만 AI 판단
+        val aiCut = start - Store.maxCategoryRangeDays(ctx) * day        // 이보다 새 공지만 AI 판단 대기로
+        val hasCats = Store.categories(ctx).isNotEmpty()
         val cutoff = start - Store.maxRangeDays(ctx) * day               // 여기까지 받음
+        // 예전 버전(이전 글 따라가기)이 남긴 '어디까지 받았는지' 기록은 틀릴 수 있어 한 번 지우고 처음부터
+        if (!Store.getFlag(ctx, "backfillPagedV2")) {
+            Store.setLong(ctx, "backfillReached", 0L); Store.setLong(ctx, "backfillPage", 1L)
+            Store.setFlag(ctx, "backfillPagedV2", true)
+            Store.diag(ctx, "backfill: reset progress for paged backfill")
+        }
+        // backfillReached = 범위 끝을 넘은 첫 공지의 시각. 범위를 넓혀 cutoff가 그보다 예전이 되면 이어서 받음
         val reached = Store.getLong(ctx, "backfillReached")
         if (reached in 1..cutoff) return
         val deadline = start + BACKFILL_BUDGET_MS
         val known = Store.knownIds(ctx)
         val done = mutableListOf<JSONObject>()
         val tried = mutableListOf<Long>()
-        var judged = 0; var listed = 0
+        var queued = 0; var listed = 0
         fun flush() {
             if (tried.isEmpty()) return
             Store.addNotices(ctx, done); Store.addKnown(ctx, tried)
@@ -331,7 +344,7 @@ object Checker {
         var stop = false
         while (!stop && System.currentTimeMillis() < deadline) {
             val rows = Portal.listPaged(ctx, page, PAGE_SIZE).sortedByDescending { it.optLong("pstNo") }
-            if (rows.isEmpty()) { Store.setLong(ctx, "backfillReached", 1L); break }   // 게시판 끝
+            if (rows.isEmpty()) { Store.setLong(ctx, "backfillReached", cutoff); break }   // 게시판 끝: 지금 범위까지는 다 받음
             var pageDone = true
             for (r in rows) {
                 val id = r.optLong("pstNo")
@@ -339,24 +352,17 @@ object Checker {
                 if (t in 1 until cutoff) { Store.setLong(ctx, "backfillReached", t); stop = true; break }
                 if (id == 0L || r.str("delYn") == "Y" || id in known) continue
                 if (System.currentTimeMillis() > deadline) { pageDone = false; stop = true; break }
-                if ((t == 0L || t >= aiCut) && !Ai.ready(ctx)) {
-                    // AI를 못 쓰는 동안은 판단하지 않고 목록만 받아 '판단 대기'로 (쓸 수 있을 때 판단)
-                    done.add(lightNotice(r).put("aiPending", true)); listed++
-                } else if (t == 0L || t >= aiCut) {
-                    if (judged >= BACKFILL_AI_MAX) { pageDone = false; stop = true; break }
-                    buildNotice(ctx, id, r, past = true)?.let { done.add(it) }; judged++
-                } else {
-                    done.add(lightNotice(r)); listed++
-                }
+                if (hasCats && (t == 0L || t >= aiCut)) { done.add(lightNotice(r).put("aiPending", true)); queued++ }
+                else { done.add(lightNotice(r)); listed++ }
                 tried.add(id)
-                if (tried.size >= 50) flush()
+                if (tried.size >= 200) flush()
             }
             flush()
             if (pageDone && !stop) page++
         }
         flush()
         Store.setLong(ctx, "backfillPage", page.toLong())
-        if (judged + listed > 0) Store.diag(ctx, "backfill: page=$page judged=$judged listOnly=$listed " +
+        if (queued + listed > 0) Store.diag(ctx, "backfill: page=$page queuedForAi=$queued listOnly=$listed " +
             "aiRange=${Store.maxCategoryRangeDays(ctx)}d allRange=${Store.rangeDays(ctx, "all")}d in ${(System.currentTimeMillis() - start) / 1000}s")
     }
 }

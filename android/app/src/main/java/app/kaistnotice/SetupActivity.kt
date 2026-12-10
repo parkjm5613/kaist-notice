@@ -31,6 +31,12 @@ import kotlinx.coroutines.launch
  */
 class SetupActivity : Activity() {
     private val GEMINI_KEY_URL = "https://aistudio.google.com/app/apikey"
+    private val SAVED_HINT = "저장돼 있어요 · 바꿀 때만 입력"
+    private val UNSUPPORTED_MAIL = "Gmail·네이버·다음·카카오·네이트·Outlook 메일만 쓸 수 있어요"
+
+    /** 저장할 IMAP 서버: 자동으로 아는 메일이면 ""(자동), 예전에 직접 넣은 서버가 있으면 그것, 둘 다 아니면 null */
+    private fun mailHostFor(addr: String): String? =
+        if (MailOtpReader.hostFor(addr) != null) "" else Secrets.get(this, Secrets.MAIL_HOST)?.ifBlank { null }
 
     companion object {
         /** true면 Claude API 키만 입력하는 짧은 화면 */
@@ -41,12 +47,12 @@ class SetupActivity : Activity() {
     private lateinit var pwField: EditText
     private lateinit var mailField: EditText
     private lateinit var mailPwField: EditText
-    private lateinit var hostField: EditText
     private lateinit var keyField: EditText
     private lateinit var geminiField: EditText
     private lateinit var mailStatus: TextView
     private lateinit var aiStatus: TextView
     private var saveBtn: android.widget.Button? = null
+    private var aiTestBtn: android.widget.Button? = null
     private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,8 +92,7 @@ class SetupActivity : Activity() {
 
         fun aiFields() {
             // 발급 주소 (꾹 누르면 복사). 공식 문서의 키 발급 페이지: https://aistudio.google.com/app/apikey
-            val gSub = label("Gemini API 키", (if (saved(Secrets.GEMINI_KEY)) "저장돼 있어요 · 바꿀 때만 입력\n" else "") +
-                "aistudio.google.com/app/apikey에서 발급할 수 있어요", optional = true)
+            val gSub = label("Gemini API 키", "aistudio.google.com/app/apikey에서 발급할 수 있어요", optional = true)
             gSub?.setOnLongClickListener { v ->
                 val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("Gemini API 키 발급", GEMINI_KEY_URL))
@@ -96,9 +101,9 @@ class SetupActivity : Activity() {
                 if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(ctx, "링크를 복사했어요", Toast.LENGTH_SHORT).show()
                 true
             }
-            geminiField = Ui.field(ctx, "AQ.…", password = true).also { addField(it) }
-            label("Claude API 키", if (saved(Secrets.CLAUDE_KEY)) "저장돼 있어요 · 바꿀 때만 입력" else null, optional = true)
-            keyField = Ui.field(ctx, "sk-ant-…", password = true).also { addField(it) }
+            geminiField = Ui.field(ctx, if (saved(Secrets.GEMINI_KEY)) SAVED_HINT else "AQ.…", password = true).also { addField(it) }
+            label("Claude API 키", null, optional = true)
+            keyField = Ui.field(ctx, if (saved(Secrets.CLAUDE_KEY)) SAVED_HINT else "sk-ant-…", password = true).also { addField(it) }
             // 두 키가 모두 있을 때만 '사용할 AI' 선택을 보여 줌
             val switchBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
             col.addView(switchBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -146,6 +151,9 @@ class SetupActivity : Activity() {
             geminiField.addTextChangedListener(watcher)
             keyField.addTextChangedListener(watcher)
             refreshSwitch()
+            addButton(Ui.button(ctx, "AI 연결 확인", primary = false).also { aiTestBtn = it }.apply {
+                setOnClickListener { if (!busy) testAi() }
+            }, 12)
             aiStatus = text("", 13f, Ui.sub(ctx), top = 8)
             aiStatus.visibility = View.GONE
         }
@@ -180,20 +188,16 @@ class SetupActivity : Activity() {
         label("아이디")
         idField = Ui.field(ctx, "KAIST 포털 아이디", password = false).also { addField(it) }
         idField.setText(Secrets.get(ctx, Secrets.PORTAL_ID) ?: "")
-        label("비밀번호", if (saved(Secrets.PORTAL_PW)) "저장돼 있어요 · 바꿀 때만 입력" else null)
-        pwField = Ui.field(ctx, "포털 비밀번호", password = true).also { addField(it) }
+        label("비밀번호")
+        pwField = Ui.field(ctx, if (saved(Secrets.PORTAL_PW)) SAVED_HINT else "포털 비밀번호", password = true).also { addField(it) }
 
         section("2차 인증 메일")
-        text("로그인할 때 '외부 메일'로 받은 인증번호를 앱이 직접 읽어요. KAIST에 외부 메일로 등록된 주소를 넣어 주세요.", 12.5f, Ui.sub(ctx), top = 6)
         label("메일 주소")
         mailField = Ui.field(ctx, "예: name@gmail.com", password = false).also { addField(it) }
         mailField.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         mailField.setText(Secrets.get(ctx, Secrets.MAIL_ADDRESS) ?: "")
-        label("메일 앱 비밀번호", if (saved(Secrets.MAIL_PASSWORD)) "저장돼 있어요 · 바꿀 때만 입력" else "Gmail은 '앱 비밀번호' 16자리, 네이버는 IMAP 사용 설정 후 비밀번호(2단계 인증 사용 시 앱 비밀번호)")
-        mailPwField = Ui.field(ctx, "메일 앱 비밀번호", password = true).also { addField(it) }
-        label("IMAP 서버", "Gmail·네이버·다음·카카오·네이트·Outlook은 자동", optional = true)
-        hostField = Ui.field(ctx, "예: imap.example.com", password = false).also { addField(it) }
-        hostField.setText(Secrets.get(ctx, Secrets.MAIL_HOST) ?: "")
+        label("메일 앱 비밀번호", if (saved(Secrets.MAIL_PASSWORD)) null else "Gmail은 '앱 비밀번호' 16자리, 네이버는 IMAP 사용 설정 후 비밀번호(2단계 인증 사용 시 앱 비밀번호)")
+        mailPwField = Ui.field(ctx, if (saved(Secrets.MAIL_PASSWORD)) SAVED_HINT else "메일 앱 비밀번호", password = true).also { addField(it) }
         addButton(Ui.button(ctx, "메일 연결 확인", primary = false).apply { setOnClickListener { testMail() } }, 12)
         mailStatus = text("", 13f, Ui.sub(ctx), top = 8)
 
@@ -201,9 +205,6 @@ class SetupActivity : Activity() {
         aiFields()
 
         addButton(Ui.button(ctx, "저장", primary = true).also { saveBtn = it }.apply { setOnClickListener { if (!busy) save() } }, 30)
-        addButton(Ui.button(ctx, "AI 키만 삭제", primary = false).apply {
-            setOnClickListener { clearAiKeys(); toast("AI 키를 지웠어요"); finish() }
-        }, 10)
         addButton(Ui.button(ctx, "저장된 정보 모두 삭제", primary = false, textColor = Ui.BAD).apply {
             setOnClickListener { Secrets.clearAll(ctx); toast("모두 지웠어요"); finish() }
         }, 10)
@@ -218,9 +219,9 @@ class SetupActivity : Activity() {
     private fun testMail() {
         val addr = mailField.text.toString().trim()
         val mpw = mailPwField.text.toString()
-        val host = hostField.text.toString().trim()
         if (addr.isEmpty()) return toast("메일 주소를 입력해 주세요")
         if (mpw.isEmpty() && !Secrets.has(this, Secrets.MAIL_PASSWORD)) return toast("메일 앱 비밀번호를 입력해 주세요")
+        val host = mailHostFor(addr) ?: return toast(UNSUPPORTED_MAIL)
         // 시험하려면 값이 저장돼 있어야 하므로 메일 정보만 먼저 저장
         Secrets.put(this, Secrets.MAIL_ADDRESS, addr)
         if (mpw.isNotEmpty()) Secrets.put(this, Secrets.MAIL_PASSWORD, mpw)
@@ -229,7 +230,8 @@ class SetupActivity : Activity() {
         mailStatus.text = "확인 중…"
         Thread {
             val msg = try {
-                Ui.OK to MailOtpReader(this).test()
+                MailOtpReader(this).test()
+                Ui.OK to "연결 성공"
             } catch (e: javax.mail.AuthenticationFailedException) {
                 Ui.BAD to "로그인 거부: 메일 주소나 앱 비밀번호를 확인하세요"
             } catch (e: Exception) {
@@ -244,12 +246,11 @@ class SetupActivity : Activity() {
         val pw = pwField.text.toString()
         val addr = mailField.text.toString().trim()
         val mpw = mailPwField.text.toString()
-        val host = hostField.text.toString().trim()
         if (id.isEmpty()) return toast("아이디를 입력해 주세요")
         if (pw.isEmpty() && !Secrets.has(this, Secrets.PORTAL_PW)) return toast("비밀번호를 입력해 주세요")
         if (!addr.contains('@')) return toast("메일 주소를 입력해 주세요")
         if (mpw.isEmpty() && !Secrets.has(this, Secrets.MAIL_PASSWORD)) return toast("메일 앱 비밀번호를 입력해 주세요")
-        if (host.isEmpty() && MailOtpReader.hostFor(addr) == null) return toast("이 메일은 IMAP 서버를 직접 입력해야 해요")
+        val host = mailHostFor(addr) ?: return toast(UNSUPPORTED_MAIL)
 
         // 새로 넣은 AI 키가 있으면 먼저 확인 (틀린 키면 저장하지 않고 여기서 알려 줌)
         if (geminiField.text.isNotBlank() || keyField.text.isNotBlank()) {
@@ -274,6 +275,32 @@ class SetupActivity : Activity() {
         finish()
     }
 
+    /** AI 연결 확인: 입력한 키가 있으면 그 키를(맞으면 저장), 없으면 저장된 키를 시험 */
+    private fun testAi() {
+        if (geminiField.text.isNotBlank() || keyField.text.isNotBlank()) { checkKeys { }; return }
+        val app = applicationContext
+        val keys = listOf(Ai.Provider.GEMINI to Secrets.get(app, Secrets.GEMINI_KEY), Ai.Provider.CLAUDE to Secrets.get(app, Secrets.CLAUDE_KEY))
+            .filter { !it.second.isNullOrBlank() }
+        if (keys.isEmpty()) return toast("AI 키를 입력해 주세요")
+        busy = true
+        saveBtn?.isEnabled = false; aiTestBtn?.isEnabled = false
+        aiStatus.visibility = View.VISIBLE
+        aiStatus.setTextColor(Ui.sub(this))
+        aiStatus.text = "확인 중…"
+        Thread {
+            val res = keys.map { (p, k) -> p to Ai.verify(app, p, k!!) }
+            res.filter { it.second.first == 0 }.forEach { Ai.clearBlock(app, it.first) }
+            val bad = res.any { it.second.first == 2 }
+            val lines = res.map { "${it.first.label}: ${it.second.second}" }
+            runOnUiThread {
+                busy = false
+                saveBtn?.isEnabled = true; aiTestBtn?.isEnabled = true
+                aiStatus.setTextColor(if (bad) Ui.BAD else Ui.OK)
+                aiStatus.text = if (lines.size == 1) lines[0].substringAfter(": ") else lines.joinToString("\n")
+            }
+        }.start()
+    }
+
     /**
      * 입력한 AI 키를 확인하고, 쓸 수 있는 키만 저장. 결과는 키 입력칸 아래에 보여 줌.
      * 키를 바꾸면 예전 키의 사용 한도 기록은 지움 (새 키는 한도가 따로).
@@ -284,7 +311,7 @@ class SetupActivity : Activity() {
         val c = keyField.text.toString().trim()
         if (g.isEmpty() && c.isEmpty()) return done(true)
         busy = true
-        saveBtn?.isEnabled = false
+        saveBtn?.isEnabled = false; aiTestBtn?.isEnabled = false
         aiStatus.visibility = View.VISIBLE
         aiStatus.setTextColor(Ui.sub(this))
         aiStatus.text = "AI 키를 확인하는 중…"
@@ -292,14 +319,14 @@ class SetupActivity : Activity() {
         Thread {
             val hadAi = Ai.provider(app) != null
             val lines = mutableListOf<String>()
-            var bad = false; var limited = false
+            var bad = false
             for ((p, key, name) in listOf(Triple(Ai.Provider.GEMINI, g, Secrets.GEMINI_KEY), Triple(Ai.Provider.CLAUDE, c, Secrets.CLAUDE_KEY))) {
                 if (key.isEmpty()) continue
                 val (code, msg) = Ai.verify(app, p, key)
                 lines.add("${p.label}: $msg")
                 if (code == 2) { bad = true; continue }
                 Secrets.put(app, name, key)
-                if (code == 0) Ai.clearBlock(app, p) else limited = true
+                if (code == 0) Ai.clearBlock(app, p)
             }
             val ready = Ai.ready(app)
             if (!bad) {
@@ -308,9 +335,9 @@ class SetupActivity : Activity() {
             }
             runOnUiThread {
                 busy = false
-                saveBtn?.isEnabled = true
-                aiStatus.setTextColor(if (bad) Ui.BAD else if (limited) Ui.sub(this) else Ui.OK)
-                aiStatus.text = lines.joinToString("\n")
+                saveBtn?.isEnabled = true; aiTestBtn?.isEnabled = true
+                aiStatus.setTextColor(if (bad) Ui.BAD else Ui.OK)
+                aiStatus.text = if (lines.size == 1) lines[0].substringAfter(": ") else lines.joinToString("\n")
                 if (!bad) { geminiField.text.clear(); keyField.text.clear() }
                 done(!bad)
             }

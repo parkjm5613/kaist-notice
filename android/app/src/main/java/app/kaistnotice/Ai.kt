@@ -142,14 +142,14 @@ object Ai {
             }
             recordUsage(ctx, u[0], u[1], limited = false)
             Store.diag(ctx, "ai: ${p.label} key verified")
-            0 to "확인했어요 · 사용할 수 있어요"
+            0 to "연결 성공"
         } catch (e: AiException) {
             Store.diag(ctx, "ai: ${p.label} key check failed: ${e.message?.take(200)}")
             when (e.code) {
                 429 -> {
+                    // 키는 맞음 (한도는 앱이 기억했다가 풀리면 이어서 씀)
                     block(ctx, p, e); recordUsage(ctx, 0, 0, limited = true)
-                    val at = java.text.SimpleDateFormat("M월 d일 a h:mm", java.util.Locale.KOREA).format(java.util.Date(e.until))
-                    1 to "키는 맞지만 이 키도 사용 한도에 도달했어요 · $at 이후 다시 쓸 수 있어요"
+                    1 to "연결 성공"
                 }
                 400, 401, 403 -> 2 to "키가 올바르지 않아요 (HTTP ${e.code}). 다시 복사해 넣어 주세요"
                 404 -> 2 to "이 키로 쓸 수 있는 모델이 없어요"

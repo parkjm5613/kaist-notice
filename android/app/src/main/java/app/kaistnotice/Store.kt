@@ -13,9 +13,9 @@ object Store {
     private const val MAX_KNOWN = 40_000
     private const val MAX_DIAG = 60_000
     private const val DAY_MS = 86_400_000L
-    /** 검색 범위 선택지 (일). 분류: 일주일~1년 / 전체 공지: 하루~3개월 */
+    /** 검색 범위 선택지 (일). 항목: 일주일~1년 / 전체 공지: 하루~한 달 */
     val RANGE_CHOICES = listOf(7, 30, 90, 180, 365)
-    val RANGE_CHOICES_ALL = listOf(1, 3, 7, 30, 90)
+    val RANGE_CHOICES_ALL = listOf(1, 3, 7, 30)
     fun rangeChoices(scope: String) = if (scope == "all") RANGE_CHOICES_ALL else RANGE_CHOICES
     const val DEFAULT_ALL_RANGE = 7
     const val DEFAULT_CATEGORY_RANGE = 30
