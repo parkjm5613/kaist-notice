@@ -10,12 +10,12 @@ val buildNumber = (project.findProperty("buildNumber") as String?)?.toIntOrNull(
 
 android {
     namespace = "app.kaistnotice"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.kaistnotice"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
         buildConfigField("String", "UI_URL", "\"$uiUrl\"")

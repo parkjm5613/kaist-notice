@@ -13,14 +13,15 @@ data class Judgement(
     val pay: String = "",
     val deadline: String = "",
     val reason: String = "",
-    val by: String = "rule"      // ai | rule | filter
+    val by: String = "rule",     // ai | rule | filter
+    val requirePaid: Boolean = true
 ) {
-    /** 알림 조건: 교내 근로(무보수 명시 아님) 또는 보수가 확인된 교육 활동. 학부생 불가 명시는 제외 */
+    /** 알림 조건: 교내 근로(무보수 명시 아님) 또는 두 번째 분류(보수 조건은 분류 설정에 따름). 학부생 불가 명시는 제외 */
     val notify: Boolean
         get() = when {
             !undergradOk -> false
             category == "work" -> paid != false
-            category == "teach" -> paid == true
+            category == "teach" -> if (requirePaid) paid == true else paid != false
             else -> false
         }
 }
@@ -34,34 +35,42 @@ object Classifier {
     private val LEARNER = Regex("멘티|수강생|참가자|참여자|교육생|수혜자")
     private val UNPAID = Regex("무보수|무급|자원\\s*봉사|보수\\s*없음")
 
-    /** AI에 보낼 후보인지 (비용 절감용, 넓게) */
-    fun prefilter(title: String, body: String): Boolean {
+    /** AI에 보낼 후보인지 (비용 절감용, 넓게). 사용자 키워드가 있으면 기본 역할 키워드 대신 그것을 씀 */
+    fun prefilter(title: String, body: String, cat: Category = Category.DEFAULT): Boolean {
         val t = "$title\n$body"
-        return WORK.containsMatchIn(t) ||
-            (ROLE.containsMatchIn(t) && RECRUIT.containsMatchIn(t)) ||
-            (RECRUIT.containsMatchIn(title) && PAY.containsMatchIn(t))
+        if (WORK.containsMatchIn(t)) return true
+        if (RECRUIT.containsMatchIn(title) && PAY.containsMatchIn(t)) return true
+        val kw = cat.keywordRegex()
+        return if (kw == null) ROLE.containsMatchIn(t) && RECRUIT.containsMatchIn(t) else kw.containsMatchIn(t)
     }
 
-    fun rules(title: String, body: String): Judgement {
+    fun rules(title: String, body: String, cat: Category = Category.DEFAULT): Judgement {
         val t = "$title\n$body"
         if (WORK.containsMatchIn(title) || (WORK.containsMatchIn(body) && RECRUIT.containsMatchIn(title))) {
             return Judgement("work", if (UNPAID.containsMatchIn(t)) false else true, reason = "근로/아르바이트 키워드")
         }
-        val learnerOnly = LEARNER.containsMatchIn(title) && !ROLE.containsMatchIn(title)
-        if (!learnerOnly && ROLE.containsMatchIn(t) && RECRUIT.containsMatchIn(t)) {
-            val paid = if (UNPAID.containsMatchIn(t)) false else PAY.containsMatchIn(t)
-            return Judgement("teach", paid, reason = if (paid) "교육 활동 모집 + 보수 언급" else "교육 활동 모집, 보수 없음/미상")
+        val paid = if (UNPAID.containsMatchIn(t)) false else PAY.containsMatchIn(t)
+        val kw = cat.keywordRegex()
+        if (kw == null) {
+            val learnerOnly = LEARNER.containsMatchIn(title) && !ROLE.containsMatchIn(title)
+            if (!learnerOnly && ROLE.containsMatchIn(t) && RECRUIT.containsMatchIn(t)) {
+                return Judgement("teach", paid, requirePaid = cat.requirePaid,
+                    reason = if (paid) "${cat.name} 모집 + 보수 언급" else "${cat.name} 모집, 보수 없음/미상")
+            }
+        } else if (kw.containsMatchIn(title) || (kw.containsMatchIn(body) && RECRUIT.containsMatchIn(title))) {
+            return Judgement("teach", paid, requirePaid = cat.requirePaid, reason = "${cat.name} 키워드")
         }
         return Judgement("none", null, reason = "해당 없음")
     }
 
-    private const val SYSTEM = """너는 KAIST 포털 공지를 분류한다. 사용자는 KAIST 학부 1학년이다.
+    private fun systemPrompt(cat: Category): String = """너는 KAIST 포털 공지를 분류한다. 사용자는 KAIST 학부 1학년이다.
 아래 공지를 읽고 JSON 하나만 출력하라. 다른 텍스트 금지.
 
 category:
-- "work": 교내에서 돈을 버는 일자리·근로 모집 (근로장학생, 학생근로, 아르바이트, 사무/연구 보조 등)
-- "teach": 사용자가 '가르치거나 돕는 쪽'으로 참여하는 역할 모집 (캠프·멘토링·교육프로그램·수업의 조교, 튜터, 멘토, 강사, 운영요원/스태프 등)
-- "none": 그 외. 사용자가 교육·멘토링을 '받는 쪽'(멘티, 참가자, 수강생, 교육생) 모집은 반드시 none. 단순 행사 안내, 장학금 수혜 신청도 none.
+- "work": 교내에서 돈을 버는 일자리·근로 모집 (근로장학생, 학생근로, 아르바이트, 사무/연구 보조 등). 장학금 수혜 신청은 work가 아니다.
+- "teach": 「${cat.name}」 — ${cat.criteria}
+- "none": 위 둘 다 아닌 것 (단순 행사 안내 등).
+work와 teach에 모두 해당하면 teach.
 
 paid: 보수(시급, 수당, 활동비, 장학금 지급, 사례비, 인건비 등)를 준다는 내용이 있으면 true, 무보수가 명시되면 false, 언급 없으면 null.
 undergrad_ok: 학부생 지원 불가(대학원생만 등)가 명시되면 false, 아니면 true.
@@ -70,11 +79,11 @@ undergrad_ok: 학부생 지원 불가(대학원생만 등)가 명시되면 false
 
     const val DEFAULT_MODEL = "claude-haiku-5-5"
 
-    private fun ai(apiKey: String, model: String, board: String, dept: String, title: String, body: String): Judgement {
+    private fun ai(apiKey: String, model: String, cat: Category, board: String, dept: String, title: String, body: String): Judgement {
         val req = JSONObject()
             .put("model", model)
             .put("max_tokens", 400)
-            .put("system", SYSTEM)
+            .put("system", systemPrompt(cat))
             .put("messages", org.json.JSONArray().put(JSONObject()
                 .put("role", "user")
                 .put("content", "게시판: $board\n작성부서: $dept\n제목: $title\n\n본문:\n${body.take(4000)}")))
@@ -104,7 +113,8 @@ undergrad_ok: 학부생 지원 불가(대학원생만 등)가 명시되면 false
                 pay = j.optString("pay"),
                 deadline = j.optString("deadline"),
                 reason = j.optString("reason"),
-                by = "ai"
+                by = "ai",
+                requirePaid = cat.requirePaid
             )
         } finally {
             conn.disconnect()
@@ -112,16 +122,17 @@ undergrad_ok: 학부생 지원 불가(대학원생만 등)가 명시되면 false
     }
 
     fun classify(ctx: Context, board: String, dept: String, title: String, body: String): Judgement {
-        if (!prefilter(title, body)) return Judgement("none", null, reason = "키워드 사전필터 불통과", by = "filter")
+        val cat = Store.category(ctx)
+        if (!prefilter(title, body, cat)) return Judgement("none", null, reason = "키워드 사전필터 불통과", by = "filter")
         val key = Secrets.get(ctx, Secrets.CLAUDE_KEY)
         if (!key.isNullOrBlank()) {
             try {
-                return ai(key, DEFAULT_MODEL, board, dept, title, body)
+                return ai(key, DEFAULT_MODEL, cat, board, dept, title, body)
             } catch (e: Exception) {
                 Store.diag(ctx, "AI 판단 실패 → 규칙 판단: ${e.message}")
-                return rules(title, body).copy(reason = "AI 실패, 규칙 판단")
+                return rules(title, body, cat).copy(reason = "AI 실패, 규칙 판단")
             }
         }
-        return rules(title, body)
+        return rules(title, body, cat)
     }
 }

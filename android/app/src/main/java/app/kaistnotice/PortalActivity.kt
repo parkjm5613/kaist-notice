@@ -54,6 +54,7 @@ class PortalActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.pageTransitions(this)
+        Ui.onBack(this) { goBack() }
         val ctx = this
         fun px(v: Int) = Ui.dp(ctx, v)
         val target = intent.getStringExtra(EXTRA_URL)?.takeIf { it.startsWith(Portal.BASE) } ?: Portal.BOARD_PAGE
@@ -210,11 +211,13 @@ class PortalActivity : Activity() {
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    private fun goBack() {
         if (overlay.visibility != View.VISIBLE && web.canGoBack()) web.goBack()
         else finish()
     }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() = goBack()
 
     override fun finish() { super.finish(); Ui.pageClosedLegacy(this) }
 

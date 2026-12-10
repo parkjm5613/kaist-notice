@@ -74,6 +74,12 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
         }
         Scheduler.schedule(this)
+        // 새 방식 뒤로가기: 화면이 처리하지 않으면 앱을 뒤로 보냄 (기존 기본 동작과 같음)
+        Ui.onBack(this) {
+            web.evaluateJavascript("(window.onBack && window.onBack()) ? 'handled' : ''") { r ->
+                if (r?.contains("handled") != true) moveTaskToBack(true)
+            }
+        }
     }
 
     private fun isTrusted(url: String) =
@@ -113,6 +119,14 @@ class MainActivity : Activity() {
         if (!url.startsWith("https://") && !url.startsWith("http://")) return
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
     }
+
+    /** Play 스토어로 설치됐으면 업데이트도 Play가 맡음 (홈페이지 APK 안내를 숨김) */
+    @Suppress("DEPRECATION")
+    private fun fromPlay(): Boolean = try {
+        val src = if (Build.VERSION.SDK_INT >= 30) packageManager.getInstallSourceInfo(packageName).installingPackageName
+            else packageManager.getInstallerPackageName(packageName)
+        src == "com.android.vending"
+    } catch (e: Exception) { false }
 
     private fun batteryExempt(): Boolean =
         getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
@@ -157,6 +171,9 @@ class MainActivity : Activity() {
             s.put("apkUrl", BuildConfig.APK_URL)
             s.put("theme", Store.themeMode(ctx))
             s.put("dark", Ui.isDark(ctx))
+            s.put("category", Store.category(ctx).toJson())
+            s.put("chat", true)
+            s.put("fromPlay", fromPlay())
             return s.toString()
         }
 
@@ -168,6 +185,34 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun openSetup() = runOnUiThread { startActivity(Intent(ctx, SetupActivity::class.java)); Ui.sheetOpenedLegacy(ctx) }
+
+        /** Claude API 키만 입력하는 화면 */
+        @JavascriptInterface
+        fun openKeySetup() = runOnUiThread {
+            startActivity(Intent(ctx, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_KEY_ONLY, true))
+            Ui.sheetOpenedLegacy(ctx)
+        }
+
+        /** Claude 대화: 결과는 window.onClaudeReply(reqId, result)로 돌려줌 (키는 웹으로 나가지 않음) */
+        @JavascriptInterface
+        fun claudeChat(reqId: String, historyJson: String) {
+            Thread {
+                val res = try { ClaudeChat.send(ctx, historyJson) } catch (e: Exception) {
+                    JSONObject().put("ok", false).put("error", "오류: ${e.message}")
+                }
+                runOnUiThread {
+                    web.evaluateJavascript("window.onClaudeReply && window.onClaudeReply(${JSONObject.quote(reqId)}, $res)", null)
+                }
+            }.start()
+        }
+
+        /** 두 번째 분류를 기본('교육 활동')으로 되돌림 */
+        @JavascriptInterface
+        fun resetCategory(): String {
+            Store.resetCategory(ctx)
+            Store.diag(ctx, "분류를 기본 설정으로 되돌림")
+            return Store.category(ctx).toJson().toString()
+        }
 
         @JavascriptInterface
         fun openLoginTest() = runOnUiThread { startActivity(Intent(ctx, LoginTestActivity::class.java)); Ui.sheetOpenedLegacy(ctx) }

@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -68,6 +70,17 @@ object Ui {
 
     /** 상태바·내비게이션바 뒤까지 배경을 깔고, 내용은 그 안쪽에 둔다 (Android 15 강제 edge-to-edge 대응) */
     @Suppress("DEPRECATION")
+    /**
+     * 뒤로가기. Android 16(타깃 36)부터는 onBackPressed가 불리지 않아 새 콜백도 등록한다.
+     * (예전 기기·설정에서는 이 콜백이 무시되고 onBackPressed가 그대로 쓰임)
+     */
+    fun onBack(a: Activity, handler: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            a.onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, OnBackInvokedCallback { handler() })
+        }
+    }
+
     fun edgeToEdge(a: Activity, root: View) {
         a.window.statusBarColor = Color.TRANSPARENT
         a.window.navigationBarColor = Color.TRANSPARENT

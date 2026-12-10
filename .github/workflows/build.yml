@@ -49,7 +49,7 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > android/release.jks
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      - name: Build APK
+      - name: Build APK and AAB
         working-directory: android
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -62,8 +62,9 @@ jobs:
             echo "::error::컴파일 성공. 설치 파일을 만들려면 Settings > Secrets and variables > Actions 에 KEYSTORE_B64, KEYSTORE_PASSWORD 를 등록하세요."
             exit 1
           fi
-          gradle assembleRelease --no-daemon $ARGS
+          gradle assembleRelease bundleRelease --no-daemon $ARGS
           cp app/build/outputs/apk/release/app-release.apk ../kaist-notice.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../kaist-notice.aab
 
       - name: version.json
         run: |
@@ -76,7 +77,9 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: v1.0.${{ github.run_number }}
-          files: kaist-notice.apk
+          files: |
+            kaist-notice.apk
+            kaist-notice.aab
           make_latest: true
 
       - uses: actions/configure-pages@v5

@@ -89,6 +89,16 @@ object Store {
     fun intervalMin(ctx: Context): Int = prefs(ctx).getInt("interval", 15).coerceAtLeast(15)
     fun setIntervalMin(ctx: Context, v: Int) = prefs(ctx).edit().putInt("interval", v.coerceIn(15, 180)).apply()
 
+    /** 두 번째 알림 분류 (Claude 대화로 바꾼 값, 없으면 기본 '교육 활동') */
+    fun category(ctx: Context): Category {
+        val raw = prefs(ctx).getString("category", null) ?: return Category.DEFAULT
+        return try { Category.parse(JSONObject(raw)) ?: Category.DEFAULT } catch (e: Exception) { Category.DEFAULT }
+    }
+    fun setCategory(ctx: Context, c: Category) {
+        if (c.isDefault) resetCategory(ctx) else prefs(ctx).edit().putString("category", c.toJson().toString()).apply()
+    }
+    fun resetCategory(ctx: Context) = prefs(ctx).edit().remove("category").apply()
+
     fun now(): String = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.KOREA).format(Date())
 
     // ---------- 진단 기록 (비밀번호·OTP 값은 절대 기록하지 않음) ----------

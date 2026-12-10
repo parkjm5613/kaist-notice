@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KAIST 공지 알리미</title>
-<meta name="claude:search" content="안드로이드 앱 'KAIST 공지 알리미'의 화면입니다. 포털 공지 중 교내 근로와 유급 조교·튜터·멘토 모집만 골라 둥근 카드 목록으로 보여 주고, 누르면 공지 본문과 판단 근거를 보여 줍니다. 무채색 바탕에 떠 있는 하단 탭으로 알림 대상, 전체 공지, 설정을 오가며, 화면 전환마다 부드러운 움직임이 있고, 목록을 당겨서 새로고침하며 다크 모드를 켜고 끌 수 있습니다. 브라우저에서는 샘플 데이터로 미리보기됩니다.">
+<meta name="claude:search" content="안드로이드 앱 'KAIST 공지 알리미'의 화면입니다. 포털 공지 중 교내 근로와 유급 조교·튜터·멘토 모집만 골라 둥근 카드 목록으로 보여 주고, 누르면 공지 본문과 판단 근거를 보여 줍니다. 설정에서 Claude와 대화해 두 번째 분류의 이름과 찾는 기준을 바꿀 수 있습니다. 무채색 바탕에 떠 있는 하단 탭으로 알림 대상, 전체 공지, 설정을 오가며, 화면 전환마다 부드러운 움직임이 있고, 목록을 당겨서 새로고침하며 다크 모드를 켜고 끌 수 있습니다. 브라우저에서는 샘플 데이터로 미리보기됩니다.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* VOICE 차분한 생활 앱 · IDEA 잘 정리된 메모장 · PICTURE 카드 목록 자체
@@ -52,6 +52,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .ibtn { transition: transform .2s ease; }
   .ibtn:active { transform: scale(.96); }
   .ibtn.spin svg { animation: spin 1s linear infinite; }
+  #refresh { transition: transform .2s ease, opacity .22s ease; }
+  #refresh.hide { opacity: 0; transform: scale(.92); pointer-events: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 <div class="top">
@@ -81,7 +83,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   main { padding: 6px 16px 120px; }
   .seg { position: relative; display: flex; gap: 4px; padding: 4px; margin: 14px 0 4px; background: var(--soft); border-radius: 14px; }
   .seg .pill { top: 4px; bottom: 4px; border-radius: 10px; background: var(--seg-on); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .seg button { position: relative; z-index: 1; flex: 1; padding: 9px 4px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--sub); white-space: nowrap; transition: color .25s ease; }
+  .seg button { position: relative; z-index: 1; flex: 1; padding: 9px 4px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .25s ease; }
   .seg button.on { color: var(--ink); }
   /* 다크 모드 스위치: 둥근 사각형 트랙 + 같은 곡률의 손잡이, 안에 해/달 */
   .switch { --on: #18181b; position: relative; width: 48px; height: 26px; border-radius: 12px; background: var(--line); flex: none;
@@ -151,7 +153,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   /* 상세가 열릴 때 뒤쪽 목록이 살짝 밀리며 흐려짐 */
   .top, #banners, main { transform: translateY(var(--pull, 0px)); transition: transform .34s cubic-bezier(.25,.8,.25,1), opacity .34s ease; }
   body.pulling .top, body.pulling #banners, body.pulling main { transition: none; }
-  body.detail-open .top, body.detail-open #banners, body.detail-open main { transform: translateX(-8px); opacity: .7; }
+  body.detail-open .top, body.detail-open #banners, body.detail-open main,
+  body.chat-open .top, body.chat-open #banners, body.chat-open main { transform: translateX(-8px); opacity: .7; }
   .dtop { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; padding: 12px 16px; background: var(--bg); }
   .dwrap { padding: 4px 16px 112px; }
   .dtitle { font-size: 22px; font-weight: 750; line-height: 1.38; margin: 10px 2px 14px; letter-spacing: -0.025em; text-wrap: balance; }
@@ -192,7 +195,16 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   select { padding: 8px 30px 8px 12px; border-radius: 10px; background: var(--soft); font-weight: 600; font-size: 14px; appearance: none;
     background-image: linear-gradient(45deg, transparent 50%, var(--sub) 50%), linear-gradient(135deg, var(--sub) 50%, transparent 50%);
     background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
-  pre.diag { white-space: pre-wrap; font-size: 11.5px; background: var(--card); border-radius: 16px; padding: 14px; max-height: 300px; overflow: auto; color: var(--sub); margin-top: 10px; }
+  pre.diag { white-space: pre-wrap; font-size: 11.5px; background: var(--card); border-radius: 16px; padding: 14px; max-height: 300px; overflow: auto; color: var(--sub); margin: 10px 0 0;
+    transition: background-color .45s ease; }
+  /* 꾹 눌러 복사: 누르는 동안 바탕이 천천히 짙어짐 */
+  [data-long] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .row[data-long] { transition: background-color .45s ease; }
+  .row.pressing, pre.diag.pressing { background: var(--soft); }
+  .row svg.i { transition: transform .26s cubic-bezier(.25,.8,.25,1); }
+  .row.open svg.i { transform: rotate(90deg); }
+  .row .k + .done, .row .k + .v { margin-left: auto; }
+  .ver { text-align: center; font-size: 12px; color: var(--faint); margin-top: 28px; }
   .toast { position: fixed; left: 50%; bottom: 100px; transform: translate(-50%, 3px); background: var(--btn); color: var(--btn-ink); padding: 11px 16px;
     border-radius: 14px; font-size: 14px; font-weight: 550; opacity: 0; transition: opacity .22s ease, transform .3s cubic-bezier(.25,.8,.25,1); pointer-events: none; z-index: 20; white-space: nowrap; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -210,6 +222,71 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   #ptr.loading svg { animation: spin .75s linear infinite; }
   #ptr.loading circle { stroke-dashoffset: 36 !important; stroke: var(--ink); }
 </style>
+<style>
+  /* Claude 대화 */
+  #chat { position: fixed; inset: 0; z-index: 10; background: var(--bg); display: flex; flex-direction: column; transform: translateX(100%);
+    transition: transform .34s cubic-bezier(.25,.8,.25,1), box-shadow .34s; }
+  #chat.open { transform: none; box-shadow: -8px 0 24px rgba(0,0,0,.06); }
+  .chtop { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+  .chtop h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+  #chatReset { transition: background-color .2s ease, color .2s ease; }
+  #chatReset.confirm { background: var(--bad); color: #fff; }
+  #chatScroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 2px 16px 14px; }
+  .crit { background: var(--card); border-radius: 20px; padding: 15px 18px 16px; box-shadow: var(--shadow); }
+  .crit .lab { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 650; color: var(--faint); }
+  .crit .tag { font-size: 11.5px; font-weight: 650; padding: 3px 8px; border-radius: 7px; background: var(--soft); color: var(--sub); }
+  .crit .nm { display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 750; letter-spacing: -0.02em; margin: 6px 0 4px; }
+  .crit .nm::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--teach); flex: none; }
+  .crit .ds { font-size: 14px; color: var(--sub); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .crit.full .ds { display: block; }
+  .crit .facts { margin-top: 10px; }
+  #msgs { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; }
+  .msg { max-width: 84%; padding: 10px 14px; border-radius: 18px; font-size: 15px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.me { align-self: flex-end; background: var(--btn); color: var(--btn-ink); border-bottom-right-radius: 6px; }
+  .msg.ai { align-self: flex-start; background: var(--card); box-shadow: var(--shadow); border-bottom-left-radius: 6px; }
+  .msg.err { align-self: center; color: var(--bad); font-size: 13px; padding: 2px 8px; }
+  .applied { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 650; color: var(--sub); padding: 0 6px; }
+  .applied svg.i { width: 15px; height: 15px; color: var(--ok); stroke-width: 2.2; }
+  .typing { display: inline-flex; gap: 4px; padding: 15px 16px; }
+  .typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); animation: blink 1.2s ease-in-out infinite; }
+  .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+  @keyframes blink { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
+  .intro { font-size: 14px; color: var(--sub); line-height: 1.6; padding: 4px 4px 0; }
+  .chips { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
+  .chip { padding: 9px 13px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow); font-size: 14px; font-weight: 550; text-align: left;
+    transition: transform .2s ease, background-color .2s ease; }
+  .chip:active { transform: scale(.98); background: var(--soft); }
+  .keycard { background: var(--card); border-radius: 20px; padding: 16px 18px; box-shadow: var(--shadow); font-size: 14px; color: var(--sub); line-height: 1.6;
+    display: flex; align-items: center; gap: 12px; }
+  .keycard span { flex: 1; }
+  .cin { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px 12px; background: var(--bg); }
+  .cin textarea { flex: 1; resize: none; border: 0; outline: none; min-height: 44px; max-height: 132px; padding: 11px 14px; border-radius: 16px;
+    background: var(--card); box-shadow: var(--shadow), 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-size: 15px; line-height: 1.45;
+    transition: box-shadow .2s ease; }
+  .cin textarea:focus { box-shadow: 0 0 0 1.5px var(--sub); }
+  .cin textarea::placeholder { color: var(--faint); }
+  .cin textarea:disabled { opacity: .5; }
+  .send { width: 44px; height: 44px; border-radius: 14px; background: var(--btn); color: var(--btn-ink); display: grid; place-items: center; flex: none;
+    transition: opacity .2s ease, transform .2s ease; }
+  .send:disabled { opacity: .2; cursor: default; }
+  .send:active:not(:disabled) { transform: scale(.94); }
+</style>
+<section id="chat" aria-hidden="true">
+  <div class="chtop">
+    <button class="ibtn" id="chatBack" aria-label="설정으로"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2>Claude 판단</h2>
+    <button class="sbtn ghost" id="chatReset">기본 설정</button>
+  </div>
+  <div id="chatScroll">
+    <div class="crit" id="crit"></div>
+    <div id="msgs"></div>
+  </div>
+  <div class="cin">
+    <textarea id="chatInput" rows="1" placeholder="어떤 공지를 찾을까요?" aria-label="Claude에게 보낼 메시지"></textarea>
+    <button class="send" id="chatSend" aria-label="보내기" disabled><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  </div>
+</section>
+
 <div id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.3"/></svg></div>
 <div class="toast" id="toast"></div>
 
@@ -233,6 +310,10 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     doc: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3.5"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>'
   };
 
+  // 두 번째 분류의 기본값 (Category.kt와 같은 내용)
+  const DEFAULT_CAT = { name: '교육 활동', requirePaid: true, keywords: [], custom: false,
+    criteria: '캠프·멘토링·교육 프로그램·수업에서 사용자가 가르치거나 돕는 쪽으로 참여하는 역할 모집 (조교, 튜터, 멘토, 강사, 운영요원·스태프 등). 사용자가 배우는 쪽(멘티, 참가자, 수강생, 교육생)인 모집은 제외.' };
+
   // ---------- 데모 데이터 (브라우저 미리보기용, 실제 공지 아님) ----------
   const demo = {
     notices: [
@@ -245,7 +326,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       { id: 9002, category: 'none', notify: false, read: true, title: '신입생 멘토링 프로그램 멘티 모집', dept: '학생상담센터', board: '행사공지', date: '2026.12.08 09:00:00', reason: '멘티(교육을 받는 쪽) 모집이라 제외', by: 'ai', paid: null, attachments: 0, html: '<p>신입생 멘티를 모집합니다.</p>' },
       { id: 9001, category: 'none', notify: false, read: true, title: '학술정보관 동계 운영시간 변경 안내', dept: '학술정보팀', board: '일반공지', date: '2026.12.07 14:22:00', reason: '키워드 사전필터 불통과', by: 'filter', paid: null, attachments: 0, html: '<p>동계 운영시간이 변경됩니다.</p>' }
     ],
-    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, interval: 15, versionCode: 0, versionName: '미리보기', portalId: 'sample', theme: 'system' }
+    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, interval: 15, versionCode: 0, versionName: '미리보기', portalId: 'sample', theme: 'system', category: Object.assign({}, DEFAULT_CAT) }
   };
 
 
@@ -266,10 +347,12 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
+  const catNow = () => (state.status && state.status.category) || DEFAULT_CAT;
+  const catName = () => catNow().name || DEFAULT_CAT.name;
   function shortDate(d) { const m = /(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})/.exec(d || ''); return m ? `${+m[2]}.${+m[3]} ${m[4]}:${m[5]}` : (d || ''); }
   function catHtml(n) {
     if (n.category === 'work') return '<span class="cat work">교내 근로</span>';
-    if (n.category === 'teach') return '<span class="cat teach">교육 활동</span>';
+    if (n.category === 'teach') return '<span class="cat teach">' + esc(catName()) + '</span>';
     return '<span class="cat">일반</span>';
   }
 
@@ -377,6 +460,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       else text = '첫 확인 대기 중';
     }
     $('#hstatus').innerHTML = '<i class="' + cls + '"></i><span>' + esc(text) + '</span>';
+    $('#refresh').classList.toggle('hide', state.tab === 'settings');
   }
 
   function banner(kind, text, act, label) {
@@ -389,7 +473,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     else if (s.state === 'blocked') b.push(banner('bad', '아이디나 비밀번호가 거부돼 자동 로그인을 멈췄어요.', 'openSetup', '다시 입력'));
     else if (s.state === 'loginFailed') b.push(banner('bad', '자동 로그인에 실패했어요.', 'openLoginTest', '과정 보기'));
     if (s.configured && !s.batteryExempt) b.push(banner('warn', '배터리 최적화 예외를 켜면 밤에도 제때 확인해요.', 'requestBatteryExemption', '켜기'));
-    if (state.update) b.push(banner('good', '새 버전 ' + esc(state.update.versionName) + '이 나왔어요.', 'update', '설치'));
+    if (state.update && !s.fromPlay) b.push(banner('good', '새 버전 ' + esc(state.update.versionName) + '이 나왔어요.', 'update', '설치'));
     const html = b.join('');
     if ($('#banners').innerHTML !== html) $('#banners').innerHTML = html;
   }
@@ -425,8 +509,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     if (state.tab === 'match') {
       const all = state.notices.filter(n => n.notify);
       const count = c => all.filter(n => c === 'all' || n.category === c).length;
-      html += '<div class="seg"><span class="pill"></span>' + [['all', '전체'], ['work', '교내 근로'], ['teach', '교육 활동']].map(([k, label]) =>
-        '<button class="' + (state.filter === k ? 'on' : '') + '" data-filter="' + k + '">' + label + '<em>' + count(k) + '</em></button>').join('') + '</div>';
+      html += '<div class="seg"><span class="pill"></span>' + [['all', '전체'], ['work', '교내 근로'], ['teach', catName()]].map(([k, label]) =>
+        '<button class="' + (state.filter === k ? 'on' : '') + '" data-filter="' + k + '">' + esc(label) + '<em>' + count(k) + '</em></button>').join('') + '</div>';
     }
     $('#main').innerHTML = html + '<div id="list">' + listHtml() + '</div>';
     placePill($('#main .seg'), false);
@@ -456,7 +540,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const darkSwitch = () => '<button class="switch' + (isDarkNow() ? ' on' : '') + '" id="darkSwitch" role="switch" aria-checked="' + isDarkNow() + '" aria-label="다크 모드"><span class="knob">' + SUN + MOON + '</span></button>';
 
   function renderSettings() {
-    const s = state.status;
+    const s = state.status, c = catNow();
     const stateText = { ok: '정상', setup: '설정 필요', blocked: '로그인 멈춤', loginFailed: '자동 로그인 실패', error: '오류' }[s.state] || '확인 전';
     let html = '';
     html += '<div class="sect">상태</div><div class="group">' +
@@ -464,34 +548,65 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       row('마지막 확인', '<span class="v">' + esc(s.lastCheck || '-') + '</span>', esc(s.lastResult || '')) +
       row('다음 확인', '<span class="v">' + esc(s.nextAlarm || '-') + '</span>') +
       row('마지막 자동 로그인', '<span class="v">' + esc(s.lastLogin || '-') + '</span>') +
-      (s.lastError ? row('최근 오류', '<span class="v">' + esc(s.lastError) + '</span>') : '') +
       '</div>';
     html += '<div class="sect">화면</div><div class="group">' +
       row('다크 모드', darkSwitch()) +
       '</div>';
-    html += '<div class="sect">시작하려면</div><div class="group">' +
-      row('계정', s.configured ? done('완료') : todo('openSetup', '설정'), s.configured ? esc(s.portalId) + ' · 이 폰에만 암호화 저장' : '포털 아이디·비밀번호, 2차 인증 메일') +
+    html += '<div class="sect">계정 및 권한</div><div class="group">' +
+      '<button class="row" data-act="openSetup"><span class="k">계정<span class="s">' +
+        (s.configured ? esc(s.portalId) : '포털 아이디·비밀번호, 2차 인증 메일') + '</span></span>' +
+        (s.configured ? done('완료') + ICON.chev : '<span class="sbtn">설정</span>') + '</button>' +
       row('알림 권한', s.notifAllowed ? done('허용됨') : todo('openNotificationSettings', '허용')) +
-      row('배터리 최적화 예외', s.batteryExempt ? done('켜짐') : todo('requestBatteryExemption', '켜기'), '화면이 꺼져 있어도 제때 확인') +
+      row('배터리 최적화 예외', s.batteryExempt ? done('켜짐') : todo('requestBatteryExemption', '켜기')) +
       '</div>';
-    html += '<div class="sect">판단과 주기</div><div class="group">' +
-      row('Claude 판단', s.aiEnabled ? done('사용 중') : todo('openSetup', 'API 키'), s.aiEnabled ? '후보 공지만 Claude가 읽고 판단' : '지금은 키워드 규칙으로 판단') +
+    html += '<div class="sect">개인 설정</div><div class="group">' +
+      '<button class="row" data-act="openChat"><span class="k">Claude 판단<span class="s">‘' + esc(c.name) + '’ 기준 바꾸기</span></span>' +
+        (s.aiEnabled ? done('사용 중') : '<span class="v">키 필요</span>') + ICON.chev + '</button>' +
       row('확인 주기', '<select id="interval" aria-label="확인 주기">' + [15, 30, 60].map(m => '<option value="' + m + '"' + (s.interval == m ? ' selected' : '') + '>' + m + '분</option>').join('') + '</select>') +
       '</div>';
-    html += '<div class="sect">문제가 생기면</div><div class="group">' +
-      tool('checkNow', '지금 확인') +
-      tool('openLoginTest', '로그인 과정 보기', '자동 로그인을 화면에 띄워서 실행') +
-      tool('copyDiagnostics', '진단 정보 복사', '복사해서 Claude에게 보내 주세요 · 비밀번호와 인증번호는 들어가지 않아요') +
-      tool('showDiag', '진단 기록 보기') +
+    html += '<div class="sect">문제 해결</div><div class="group">' +
+      tool('openLoginTest', '자동 로그인 과정') +
+      '<button class="row" data-act="toggleDiag" data-long><span class="k">기록</span>' + ICON.chev + '</button>' +
       '</div><div id="diagBox"></div>';
-    html += '<div class="sect">앱</div><div class="group">' +
-      row('버전', '<span class="v">' + esc(s.versionName || '-') + '</span>') +
-      tool('openSetup', '계정 다시 입력') +
-      '</div>';
+    html += '<div class="ver">' + esc(s.versionName ? '버전 ' + s.versionName : '') + '</div>';
     $('#main').innerHTML = html;
     const sel = $('#interval');
     if (sel) sel.onchange = () => { if (DEMO) { toast('앱에서만 동작해요'); return; } A.setInterval(parseInt(sel.value, 10)); toast(sel.value + '분마다 확인할게요'); };
   }
+
+  // ---------- 기록: 누르면 펼치고, 꾹 누르면 복사 ----------
+  function toggleDiag(rowEl) {
+    const box = $('#diagBox');
+    if (!box) return;
+    if (box.firstChild) {
+      if (rowEl) rowEl.classList.remove('open');
+      leave(box).then(() => { box.getAnimations().forEach(a => a.cancel()); box.innerHTML = ''; });
+      return;
+    }
+    if (rowEl) rowEl.classList.add('open');
+    box.innerHTML = '<pre class="diag" data-long>' + esc(DEMO ? '(미리보기 기록)' : (A.getDiagnostics() || '기록 없음')) + '</pre>';
+    enter(box.children, { dy: 4 });
+    toast('꾹 누르면 복사돼요');
+  }
+  function copyDiag() {
+    if (DEMO) { toast('앱에서만 동작해요'); return; }
+    A.copyDiagnostics();
+    if (typeof A.haptic === 'function') A.haptic();
+    toast('기록을 복사했어요');
+  }
+  let lp = null, lpFired = false;
+  const lpCancel = () => { if (!lp) return; clearTimeout(lp.h); lp.t.classList.remove('pressing'); lp = null; };
+  addEventListener('pointerdown', e => {
+    const t = e.target.closest('[data-long]');
+    if (!t) return;
+    lpCancel(); lpFired = false;
+    t.classList.add('pressing');
+    lp = { t, x: e.clientX, y: e.clientY, h: setTimeout(() => { lpFired = true; t.classList.remove('pressing'); lp = null; copyDiag(); }, 550) };
+  });
+  addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) lpCancel(); });
+  addEventListener('pointerup', lpCancel);
+  addEventListener('pointercancel', lpCancel);
+  addEventListener('contextmenu', e => { if (e.target.closest('[data-long]')) e.preventDefault(); });
 
   // ---------- 상세 ----------
   function openNotice(id) {
@@ -542,8 +657,11 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 
   // 네이티브에서 호출
   window.openNotice = id => openNotice(id);
-  window.onBack = () => { if (state.current) { closeNotice(); return true; } if (state.tab !== 'match') { switchTab('match'); return true; } return false; };
-  window.onAppResume = () => { if (!state.current) render(); };
+  window.onBack = () => { if (chat.open) { closeChat(); return true; } if (state.current) { closeNotice(); return true; } if (state.tab !== 'match') { switchTab('match'); return true; } return false; };
+  window.onAppResume = () => {
+    if (chat.open) { state.status = api.status(); renderChat(); return; }   // API 키 입력 후 돌아왔을 때
+    if (!state.current) render();
+  };
   window.onThemeChanged = () => { state.status = api.status(); paintTheme(); };
 
   // ---------- 탭 이동 ----------
@@ -587,7 +705,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const ptr = $('#ptr'), ring = ptr.querySelector('circle'), ptrSvg = ptr.querySelector('svg');
   const PULL_MAX = 120, TRIGGER = 78;
   let startY = null, pull = 0, refreshing = false, buzzed = false;
-  const canPull = () => state.tab !== 'settings' && !state.current && !refreshing && window.scrollY <= 0;
+  const canPull = () => state.tab !== 'settings' && !state.current && !chat.open && !refreshing && window.scrollY <= 0;
   function setPull(d) {
     pull = d;
     const p = Math.min(d / TRIGGER, 1);
@@ -631,6 +749,9 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   addEventListener('touchcancel', endPull);
 
   document.addEventListener('click', e => {
+    if (lpFired) { lpFired = false; if (e.target.closest('[data-long]')) return; }   // 꾹 누른 뒤의 클릭은 무시
+    const say = e.target.closest('[data-say]');
+    if (say) { sendChat(say.dataset.say); return; }
     const card = e.target.closest('.card[data-id]');
     if (card) { openNotice(card.dataset.id); return; }
     const f = e.target.closest('[data-filter]');
@@ -648,13 +769,140 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     const a = act.dataset.act;
     if (a === 'checkNow') { if (!refreshing) checkNow(); }
     else if (a === 'update') api.open(state.update.apkUrl);
-    else if (a === 'copyDiagnostics') { api.call('copyDiagnostics'); if (!DEMO) toast('복사했어요 · Claude에게 붙여 넣어 주세요'); }
-    else if (a === 'showDiag') {
-      $('#diagBox').innerHTML = '<pre class="diag">' + esc(DEMO ? '(미리보기)' : (A.getDiagnostics() || '기록 없음')) + '</pre>';
-      enter($('#diagBox').children, { dy: 8 });
-    }
+    else if (a === 'toggleDiag') toggleDiag(act);
+    else if (a === 'openChat') openChat();
     else api.call(a);
   });
+
+  // ---------- Claude 대화 (분류 이름·기준 바꾸기) ----------
+  // 대화 요청은 네이티브가 보냄 → API 키는 이 화면으로 오지 않음
+  const CHAT_OK = DEMO || (!!A && typeof A.claudeChat === 'function');
+  const chat = { open: false, msgs: [], pending: null, arm: null };
+  try { chat.msgs = JSON.parse(localStorage.getItem('kn-chat') || '[]') || []; } catch (e) { chat.msgs = []; }
+  const saveChat = () => { try { localStorage.setItem('kn-chat', JSON.stringify(chat.msgs.slice(-40))); } catch (e) {} };
+  const SUGGEST = ['이름을 ‘조교·튜터’로 바꿔 줘', '보수가 없는 봉사 활동도 알려 줘', '연구실 학부생 연구원 모집으로 바꿔 줘', '지금 기준을 쉽게 설명해 줘'];
+  const CHECK = '<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const fmt = t => esc(String(t || '').replace(/\*\*(.+?)\*\*/g, '$1').trim());
+  const input = $('#chatInput'), sendBtn = $('#chatSend'), scroller = $('#chatScroll');
+  const toBottom = smooth => scroller.scrollTo({ top: scroller.scrollHeight, behavior: smooth && !RM ? 'smooth' : 'auto' });
+
+  function critHtml() {
+    const c = catNow(), kw = (c.keywords || []).length;
+    return '<div class="lab"><span>지금 찾는 공지</span><span class="tag">' + (c.custom ? '직접 설정' : '기본') + '</span></div>' +
+      '<div class="nm">' + esc(c.name) + '</div>' +
+      '<div class="ds">' + esc(c.criteria) + '</div>' +
+      '<div class="facts"><span class="fact dim">' + (c.requirePaid ? '보수 있는 공지만' : '무보수 명시만 제외') + '</span>' +
+      '<span class="fact dim">' + (kw ? '키워드 ' + kw + '개' : '기본 키워드') + '</span></div>';
+  }
+  function msgHtml(m) {
+    if (m.role === 'user') return '<div class="msg me">' + fmt(m.text) + '</div>';
+    if (m.role === 'error') return '<div class="msg err">' + fmt(m.text) + '</div>';
+    return '<div class="msg ai">' + fmt(m.text) + '</div>' +
+      (m.applied ? '<div class="applied">' + CHECK + '‘' + esc(m.applied) + '’ 기준을 적용했어요</div>' : '');
+  }
+  const chatReady = () => CHAT_OK && (DEMO || !!state.status.aiEnabled);
+  function renderChat() {
+    $('#crit').innerHTML = critHtml();
+    let html;
+    if (!CHAT_OK) html = '<div class="keycard"><span>앱을 새 버전으로 업데이트하면 쓸 수 있어요.</span></div>';
+    else if (!chatReady()) html = '<div class="keycard"><span>Claude API 키가 있어야 대화할 수 있어요.</span><button class="sbtn" data-act="openKeySetup">키 입력</button></div>';
+    else if (!chat.msgs.length && !chat.pending) html = '<div class="intro">‘' + esc(catName()) + '’에 어떤 공지를 담을지 말해 주세요. 바꾼 기준은 다음 확인부터 적용돼요.</div>' +
+      '<div class="chips">' + SUGGEST.map(t => '<button class="chip" data-say="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>';
+    else html = chat.msgs.map(msgHtml).join('') + (chat.pending ? '<div class="msg ai typing" aria-label="답변 쓰는 중"><i></i><i></i><i></i></div>' : '');
+    $('#msgs').innerHTML = html;
+    input.disabled = !chatReady();
+    updateSend();
+  }
+  function updateSend() { sendBtn.disabled = input.disabled || !!chat.pending || !input.value.trim(); }
+  function grow() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 132) + 'px'; }
+  const enterLast = n => enter([...$('#msgs').children].slice(-n), { dy: 4, step: 40, dur: 260 });
+  const flashCrit = () => { if (!RM) $('#crit').animate([{ opacity: .45, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE }); };
+
+  function openChat() {
+    state.status = api.status();
+    chat.open = true;
+    renderChat();
+    const c = $('#chat'); c.classList.add('open'); c.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('chat-open');
+    enter([$('#crit'), ...[...$('#msgs').children].slice(-4)], { base: 90, step: 18 });
+    requestAnimationFrame(() => toBottom(false));
+  }
+  function closeChat() {
+    chat.open = false; disarm(); input.blur();
+    const c = $('#chat'); c.classList.remove('open'); c.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('chat-open');
+    render();
+  }
+
+  function sendChat(text) {
+    text = String(text || '').trim();
+    if (!text || chat.pending || !chatReady()) return;
+    const first = !chat.msgs.length;
+    chat.msgs.push({ role: 'user', text });
+    saveChat();
+    const id = 'r' + Date.now();
+    chat.pending = id;
+    input.value = ''; grow();
+    renderChat();
+    if (first) enter($('#msgs').children, { dy: 4, step: 40, dur: 260 }); else enterLast(2);
+    toBottom(true);
+    const hist = chat.msgs.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, text: m.text }));
+    if (DEMO) { setTimeout(() => window.onClaudeReply(id, demoReply(text)), 1000); return; }
+    try { A.claudeChat(id, JSON.stringify(hist)); }
+    catch (e) { window.onClaudeReply(id, { ok: false, error: '보내지 못했어요' }); }
+  }
+  // 네이티브가 답을 받으면 호출
+  window.onClaudeReply = (id, res) => {
+    if (id !== chat.pending) return;
+    chat.pending = null;
+    let added = 1, applied = false;
+    if (res && res.ok) {
+      const m = { role: 'assistant', text: res.text || '' };
+      if (res.applied) { m.applied = res.applied.name; state.status.category = res.applied; applied = true; added = 2; }
+      chat.msgs.push(m);
+    } else if (res && res.error === 'nokey') state.status.aiEnabled = false;
+    else chat.msgs.push({ role: 'error', text: (res && res.error) || '답을 받지 못했어요' });
+    saveChat();
+    if (!chat.open) return;
+    renderChat();
+    enterLast(added);
+    if (applied) flashCrit();
+    toBottom(true);
+  };
+  // 미리보기용 가짜 답
+  function demoReply(t) {
+    const cur = catNow();
+    if (/이름/.test(t)) {
+      const m = /[‘'"]([^’'"]+)[’'"]/.exec(t), name = m ? m[1] : '조교·튜터';
+      return { ok: true, text: '이름을 ‘' + name + '’로 바꿨어요. 기준과 키워드는 그대로예요. 다음 확인부터 적용돼요.',
+        applied: Object.assign({}, cur, { name, custom: true }) };
+    }
+    return { ok: true, text: '미리보기라 실제 Claude와 연결돼 있지 않아요. 앱에서는 이렇게 말하면 Claude가 기준을 정리해 바로 적용해요.' };
+  }
+
+  // 기본 설정: 한 번 누르면 확인, 한 번 더 누르면 되돌림
+  function disarm() { clearTimeout(chat.arm); chat.arm = null; const b = $('#chatReset'); b.classList.remove('confirm'); b.textContent = '기본 설정'; }
+  $('#chatReset').onclick = () => {
+    if (!chat.arm) {
+      if (!catNow().custom && !chat.msgs.length) { toast('이미 기본 설정이에요'); return; }
+      const b = $('#chatReset'); b.classList.add('confirm'); b.textContent = '되돌릴까요?';
+      chat.arm = setTimeout(disarm, 2800);
+      return;
+    }
+    disarm();
+    if (DEMO) state.status.category = Object.assign({}, DEFAULT_CAT);
+    else if (typeof A.resetCategory === 'function') { try { state.status.category = JSON.parse(A.resetCategory()); } catch (e) {} }
+    chat.msgs = []; chat.pending = null; saveChat();
+    renderChat();
+    enter($('#msgs').children, { dy: 4, step: 30 });
+    flashCrit();
+    toast('기본 설정으로 되돌렸어요');
+  };
+  $('#chatBack').onclick = closeChat;
+  $('#crit').onclick = () => $('#crit').classList.toggle('full');
+  input.addEventListener('input', () => { grow(); updateSend(); });
+  sendBtn.onclick = () => sendChat(input.value);
+  addEventListener('resize', () => { if (chat.open && document.activeElement === input) toBottom(false); });
 
   // ---------- 업데이트 확인 ----------
   function checkUpdate() {

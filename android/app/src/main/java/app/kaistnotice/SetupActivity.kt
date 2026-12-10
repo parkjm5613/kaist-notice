@@ -18,6 +18,11 @@ import android.widget.Toast
  * 입력값은 Keystore로 암호화해 폰에만 저장. 화면 캡처·최근 앱 미리보기 차단(FLAG_SECURE).
  */
 class SetupActivity : Activity() {
+    companion object {
+        /** true면 Claude API 키만 입력하는 짧은 화면 */
+        const val EXTRA_KEY_ONLY = "key_only"
+    }
+
     private lateinit var idField: EditText
     private lateinit var pwField: EditText
     private lateinit var mailField: EditText
@@ -53,6 +58,30 @@ class SetupActivity : Activity() {
         fun addButton(b: android.widget.Button, top: Int) =
             col.addView(b, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(top) })
         fun saved(name: String) = Secrets.has(ctx, name)
+
+        if (intent?.getBooleanExtra(EXTRA_KEY_ONLY, false) == true) {
+            text("Claude API 키", 26f, Ui.ink(ctx), bold = true)
+            text("공지 판단과 설정 대화에 쓰여요. 이 폰의 보안 저장소에 암호화돼 저장되고, Anthropic API 요청에만 쓰여요.",
+                13.5f, Ui.sub(ctx), top = 10)
+            label("API 키", if (saved(Secrets.CLAUDE_KEY)) "저장돼 있어요 · 바꿀 때만 입력" else "console.anthropic.com에서 만든 키")
+            keyField = Ui.field(ctx, "sk-ant-…", password = true).also { addField(it) }
+            addButton(Ui.button(ctx, "저장", primary = true).apply {
+                setOnClickListener {
+                    val key = keyField.text.toString().trim()
+                    if (key.isEmpty()) return@setOnClickListener toast("키를 입력해 주세요")
+                    Secrets.put(ctx, Secrets.CLAUDE_KEY, key)
+                    toast("저장했어요")
+                    finish()
+                }
+            }, 24)
+            if (saved(Secrets.CLAUDE_KEY)) addButton(Ui.button(ctx, "키 삭제", primary = false, textColor = Ui.BAD).apply {
+                setOnClickListener { Secrets.put(ctx, Secrets.CLAUDE_KEY, null); toast("Claude API 키를 지웠어요"); finish() }
+            }, 10)
+            val sc = ScrollView(this).apply { addView(col); isFillViewport = true }
+            setContentView(sc)
+            Ui.edgeToEdge(this, sc)
+            return
+        }
 
         text("계정 설정", 26f, Ui.ink(ctx), bold = true)
         text("입력한 정보는 이 폰의 보안 저장소(Android Keystore)로 암호화돼 이 앱 안에만 저장돼요. 포털 정보는 KAIST 로그인 페이지에만, 메일 정보는 메일 서버에만 쓰여요.",
