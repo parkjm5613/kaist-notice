@@ -11,14 +11,16 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * 포털 ID·비밀번호·OTP 키·Claude API 키 저장소.
+ * 포털 ID·비밀번호·인증 메일(주소·앱 비밀번호)·Claude API 키 저장소.
  * 값은 안드로이드 Keystore(하드웨어 보안 영역)의 AES 키로 암호화해서 앱 전용 저장소에만 둔다.
  * 키 자체는 Keystore 밖으로 꺼낼 수 없고, 앱을 지우면 함께 사라진다.
  */
 object Secrets {
     const val PORTAL_ID = "portal_id"
     const val PORTAL_PW = "portal_pw"
-    const val OTP_SECRET = "otp_secret"
+    const val MAIL_ADDRESS = "mail_address"
+    const val MAIL_PASSWORD = "mail_password"
+    const val MAIL_HOST = "mail_host"
     const val CLAUDE_KEY = "claude_key"
 
     private const val ALIAS = "kaist_notice_secrets_v1"
@@ -66,7 +68,7 @@ object Secrets {
     fun has(ctx: Context, name: String): Boolean = !get(ctx, name).isNullOrEmpty()
 
     fun portalConfigured(ctx: Context): Boolean =
-        has(ctx, PORTAL_ID) && has(ctx, PORTAL_PW) && has(ctx, OTP_SECRET)
+        has(ctx, PORTAL_ID) && has(ctx, PORTAL_PW) && has(ctx, MAIL_ADDRESS) && has(ctx, MAIL_PASSWORD)
 
     fun clearAll(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()

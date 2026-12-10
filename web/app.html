@@ -252,7 +252,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
   function renderBanners() {
     const s = state.status, b = [];
     if (DEMO) b.push(banner('', '화면 미리보기예요. 샘플 공지로 보여 드려요.'));
-    if (!s.configured) b.push(banner('warn', '포털 계정과 OTP 키를 넣어야 시작돼요.', 'openSetup', '설정하기'));
+    if (!s.configured) b.push(banner('warn', '포털 계정과 인증 메일을 넣어야 시작돼요.', 'openSetup', '설정하기'));
     else if (s.state === 'blocked') b.push(banner('bad', '아이디나 비밀번호가 거부돼 자동 로그인을 멈췄어요.', 'openSetup', '다시 입력'));
     else if (s.state === 'loginFailed') b.push(banner('bad', '자동 로그인에 실패했어요.', 'openLoginTest', '과정 보기'));
     if (s.configured && !s.batteryExempt) b.push(banner('warn', '배터리 최적화 예외를 켜면 밤에도 제때 확인해요.', 'requestBatteryExemption', '켜기'));
@@ -306,7 +306,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
       (s.lastError ? row('최근 오류', '<span class="v">' + esc(s.lastError) + '</span>') : '') +
       '</div>';
     html += '<div class="sect">시작하려면</div><div class="group">' +
-      row('계정·OTP', s.configured ? done('완료') : todo('openSetup', '설정'), s.configured ? esc(s.portalId) + ' · 이 폰에만 암호화 저장' : '포털 아이디, 비밀번호, Google OTP 키') +
+      row('계정', s.configured ? done('완료') : todo('openSetup', '설정'), s.configured ? esc(s.portalId) + ' · 이 폰에만 암호화 저장' : '포털 아이디·비밀번호, 2차 인증 메일') +
       row('알림 권한', s.notifAllowed ? done('허용됨') : todo('openNotificationSettings', '허용')) +
       row('배터리 최적화 예외', s.batteryExempt ? done('켜짐') : todo('requestBatteryExemption', '켜기'), '화면이 꺼져 있어도 제때 확인') +
       '</div>';
@@ -317,12 +317,12 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
     html += '<div class="sect">문제가 생기면</div><div class="group">' +
       tool('checkNow', '지금 확인') +
       tool('openLoginTest', '로그인 과정 보기', '자동 로그인을 화면에 띄워서 실행') +
-      tool('copyDiagnostics', '진단 정보 복사', '복사해서 Claude에게 보내 주세요 · 비밀번호와 OTP는 들어가지 않아요') +
+      tool('copyDiagnostics', '진단 정보 복사', '복사해서 Claude에게 보내 주세요 · 비밀번호와 인증번호는 들어가지 않아요') +
       tool('showDiag', '진단 기록 보기') +
       '</div><div id="diagBox"></div>';
     html += '<div class="sect">앱</div><div class="group">' +
       row('버전', '<span class="v">' + esc(s.versionName || '-') + '</span>') +
-      tool('openSetup', '계정·OTP 다시 입력') +
+      tool('openSetup', '계정 다시 입력') +
       '</div>';
     $('#main').innerHTML = html;
     const sel = $('#interval');
@@ -387,7 +387,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
       n++; const s = api.status();
       if ((s.lastAttempt !== before && s.running !== '1') || n > 60) {
         clearInterval(state.polling); btn.classList.remove('spin'); render();
-        toast(s.state === 'ok' ? (s.lastResult || '확인 완료') : s.state === 'setup' ? '계정·OTP 설정이 필요해요' : '문제가 있어요 · 설정 탭을 봐 주세요');
+        toast(s.state === 'ok' ? (s.lastResult || '확인 완료') : s.state === 'setup' ? '계정 설정이 필요해요' : '문제가 있어요 · 설정 탭을 봐 주세요');
       }
     }, 3000);
   }

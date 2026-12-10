@@ -38,25 +38,19 @@ for (const [t, b, want] of cases) {
 }
 assert.equal(prefilter('도서관 휴관 안내', '12월 휴관'), false);
 
-// ---- TOTP (Totp.kt 와 같은 계산) ----
-const ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-function normalize(s) {
-  s = s.trim();
-  if (/^otpauth:\/\//i.test(s)) return (new URL(s).searchParams.get('secret') || '').toUpperCase().replace(/ /g, '');
-  return s.toUpperCase().replace(/ /g, '').replace(/-/g, '').replace(/=+$/, '');
+// ---- 인증번호 메일 파싱 (MailOtp.kt 정규식을 그대로 읽어 검사) ----
+const mt = readFileSync(new URL('../android/app/src/main/java/app/kaistnotice/MailOtp.kt', import.meta.url), 'utf8');
+function rxm(name) {
+  const m = mt.match(new RegExp(`val ${name} = Regex\\("((?:[^"\\\\]|\\\\.)*)"(, RegexOption.IGNORE_CASE)?\\)`));
+  if (!m) throw new Error('regex not found: ' + name);
+  return new RegExp(m[1].replace(/\\\\/g, '\\'), m[2] ? 'i' : '');
 }
-function b32(s) { let buf = 0, bits = 0; const out = []; for (const c of normalize(s)) { const v = ALPHA.indexOf(c); if (v < 0) throw Error(c); buf = ((buf << 5) | v) & 0xffff; bits += 5; if (bits >= 8) { out.push((buf >> (bits - 8)) & 0xff); bits -= 8; } } return Buffer.from(out); }
-function totp(secret, ms, digits = 6) {
-  const counter = BigInt(Math.floor(ms / 1000 / 30)); const msg = Buffer.alloc(8); msg.writeBigInt64BE(counter);
-  const h = createHmac('sha1', b32(secret)).update(msg).digest(); const o = h[h.length - 1] & 0xf;
-  const bin = ((h[o] & 0x7f) << 24) | ((h[o + 1] & 0xff) << 16) | ((h[o + 2] & 0xff) << 8) | (h[o + 3] & 0xff);
-  return String(bin % 10 ** digits).padStart(digits, '0');
-}
-// RFC 6238 부록 B (SHA1, 비밀키 "12345678901234567890")
-const S = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
-for (const [t, want] of [[59, '94287082'], [1111111109, '07081804'], [1111111111, '14050471'], [1234567890, '89005924'], [2000000000, '69279037']]) {
-  assert.equal(totp(S, t * 1000, 8), want); pass++;
-}
-assert.equal(totp('gezd gnbv gy3t qojq gezd gnbv gy3t qojq', 59000), '287082');
-assert.equal(totp('otpauth://totp/KAIST:x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=KAIST', 59000), '287082');
+const NEAR = rxm('CODE_NEAR_KEYWORD'), SIX = rxm('SIX_DIGITS');
+const findCode = t => (t.match(NEAR) || [])[1] || (t.match(SIX) || [])[0] || null;
+for (const [t, want] of [
+  ['[KAIST] 인증번호 안내 요청하신 인증번호는 482913 입니다. 2026-12-10 13:40', '482913'],
+  ['인증 코드: 0571 (5분간 유효)', '0571'],
+  ['로그인 시도 2026.12.10 13:40:12 · 아래 번호를 입력하세요 739204', '739204'],
+  ['새로운 환경에서 로그인되었습니다', null],
+]) { assert.equal(findCode(t), want, t); pass++; }
 console.log(`OK ${pass + 2} checks passed`);

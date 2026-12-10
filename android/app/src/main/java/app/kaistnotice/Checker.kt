@@ -47,7 +47,7 @@ object Checker {
                 if (!Store.getFlag(app, "loginFailNotified")) {
                     Store.setFlag(app, "loginFailNotified", true)
                     Notifier.status(app, "자동 로그인 실패",
-                        if (login.badCredentials) "아이디/비밀번호를 확인해 주세요. 앱 > 설정에서 다시 저장하면 재개됩니다."
+                        if (login.badCredentials) "${login.reason} · 앱 > 설정 > 계정에서 다시 저장하면 재개됩니다."
                         else "앱 > 설정 > '로그인 과정 보기'로 확인하고 진단 정보를 보내 주세요. (${login.reason})")
                 }
                 return "로그인 실패: ${login.reason}"

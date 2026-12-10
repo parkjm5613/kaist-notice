@@ -3,8 +3,7 @@ package app.kaistnotice
 import android.app.Activity
 import android.graphics.Typeface
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
+import android.text.InputType
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
@@ -19,16 +18,13 @@ import android.widget.Toast
  * 입력값은 Keystore로 암호화해 폰에만 저장. 화면 캡처·최근 앱 미리보기 차단(FLAG_SECURE).
  */
 class SetupActivity : Activity() {
-    private val handler = Handler(Looper.getMainLooper())
-    private lateinit var otpStatus: TextView
     private lateinit var idField: EditText
     private lateinit var pwField: EditText
-    private lateinit var otpField: EditText
+    private lateinit var mailField: EditText
+    private lateinit var mailPwField: EditText
+    private lateinit var hostField: EditText
     private lateinit var keyField: EditText
-
-    private val tick = object : Runnable {
-        override fun run() { updateOtpStatus(); handler.postDelayed(this, 1000) }
-    }
+    private lateinit var mailStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,31 +42,44 @@ class SetupActivity : Activity() {
             setPadding(0, px(top), 0, 0)
             setLineSpacing(0f, 1.15f)
         }.also { col.addView(it) }
+        fun section(t: String) = text(t, 13f, Ui.faint(ctx), bold = true, top = 30)
         fun label(t: String, sub: String? = null) {
-            text(t, 14f, Ui.ink(ctx), bold = true, top = 22)
+            text(t, 14f, Ui.ink(ctx), bold = true, top = 18)
             if (sub != null) text(sub, 12.5f, Ui.faint(ctx), top = 2)
             col.addView(android.view.View(ctx), LinearLayout.LayoutParams(1, px(8)))
         }
         fun addField(f: EditText) = col.addView(f, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         fun addButton(b: android.widget.Button, top: Int) =
             col.addView(b, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(top) })
+        fun saved(name: String) = Secrets.has(ctx, name)
 
-        text("계정·OTP 설정", 26f, Ui.ink(ctx), bold = true)
-        text("입력한 정보는 이 폰의 보안 저장소(Android Keystore)로 암호화돼 이 앱 안에만 저장돼요. 외부 서버로 보내지 않고, KAIST 로그인 페이지에만 입력해요.",
+        text("계정 설정", 26f, Ui.ink(ctx), bold = true)
+        text("입력한 정보는 이 폰의 보안 저장소(Android Keystore)로 암호화돼 이 앱 안에만 저장돼요. 포털 정보는 KAIST 로그인 페이지에만, 메일 정보는 메일 서버에만 쓰여요.",
             13.5f, Ui.sub(ctx), top = 10)
 
-        label("포털 아이디")
+        section("KAIST 포털")
+        label("아이디")
         idField = Ui.field(ctx, "KAIST 포털 아이디", password = false).also { addField(it) }
         idField.setText(Secrets.get(ctx, Secrets.PORTAL_ID) ?: "")
-
-        label("비밀번호", if (Secrets.has(ctx, Secrets.PORTAL_PW)) "저장돼 있어요 · 바꿀 때만 입력" else null)
+        label("비밀번호", if (saved(Secrets.PORTAL_PW)) "저장돼 있어요 · 바꿀 때만 입력" else null)
         pwField = Ui.field(ctx, "포털 비밀번호", password = true).also { addField(it) }
 
-        label("Google OTP 키", "iam2.kaist.ac.kr에서 Google OTP를 등록할 때 나오는 문자열 키 (otpauth:// 주소도 가능)")
-        otpField = Ui.field(ctx, if (Secrets.has(ctx, Secrets.OTP_SECRET)) "저장돼 있어요 · 바꿀 때만 입력" else "예: JBSWY3DPEHPK3PXP", password = true).also { addField(it) }
-        otpStatus = text("", 13f, Ui.sub(ctx), top = 8)
+        section("2차 인증 메일")
+        text("로그인할 때 '외부 메일'로 받은 인증번호를 앱이 직접 읽어요. KAIST에 외부 메일로 등록된 주소를 넣어 주세요.", 12.5f, Ui.sub(ctx), top = 6)
+        label("메일 주소")
+        mailField = Ui.field(ctx, "예: name@gmail.com", password = false).also { addField(it) }
+        mailField.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        mailField.setText(Secrets.get(ctx, Secrets.MAIL_ADDRESS) ?: "")
+        label("메일 앱 비밀번호", if (saved(Secrets.MAIL_PASSWORD)) "저장돼 있어요 · 바꿀 때만 입력" else "Gmail은 '앱 비밀번호' 16자리, 네이버는 IMAP 사용 설정 후 비밀번호(2단계 인증 사용 시 앱 비밀번호)")
+        mailPwField = Ui.field(ctx, "메일 앱 비밀번호", password = true).also { addField(it) }
+        label("IMAP 서버 (보통 비워 두세요)", "Gmail·네이버·다음·카카오·네이트·Outlook은 자동")
+        hostField = Ui.field(ctx, "예: imap.example.com", password = false).also { addField(it) }
+        hostField.setText(Secrets.get(ctx, Secrets.MAIL_HOST) ?: "")
+        addButton(Ui.button(ctx, "메일 연결 확인", primary = false).apply { setOnClickListener { testMail() } }, 12)
+        mailStatus = text("", 13f, Ui.sub(ctx), top = 8)
 
-        label("Claude API 키 (선택)", if (Secrets.has(ctx, Secrets.CLAUDE_KEY)) "저장돼 있어요 · Claude가 판단 중" else "없으면 키워드 규칙으로 판단해요")
+        section("선택")
+        label("Claude API 키", if (saved(Secrets.CLAUDE_KEY)) "저장돼 있어요 · Claude가 판단 중" else "없으면 키워드 규칙으로 판단해요")
         keyField = Ui.field(ctx, "sk-ant-…", password = true).also { addField(it) }
 
         addButton(Ui.button(ctx, "저장", primary = true).apply { setOnClickListener { save() } }, 30)
@@ -81,7 +90,7 @@ class SetupActivity : Activity() {
             setOnClickListener { Secrets.clearAll(ctx); toast("모두 지웠어요"); finish() }
         }, 10)
 
-        text("유출이 의심되면 iam2.kaist.ac.kr에서 비밀번호를 바꾸고 OTP 키를 재발급하세요. 저장된 정보는 그 즉시 쓸모없어져요.",
+        text("유출이 의심되면 KAIST 비밀번호와 메일 앱 비밀번호를 바꾸세요. 저장된 정보는 그 즉시 쓸모없어져요.",
             12.5f, Ui.faint(ctx), top = 22)
 
         val scroll = ScrollView(this).apply { addView(col); isFillViewport = true }
@@ -89,32 +98,49 @@ class SetupActivity : Activity() {
         Ui.edgeToEdge(this, scroll)
     }
 
-    private fun updateOtpStatus() {
-        val typed = otpField.text.toString().trim()
-        val secret = if (typed.isNotEmpty()) typed else Secrets.get(this, Secrets.OTP_SECRET)
-        if (secret.isNullOrEmpty()) { otpStatus.text = ""; return }
-        if (!Totp.isValid(secret)) {
-            otpStatus.setTextColor(Ui.BAD)
-            otpStatus.text = "키 형식이 맞지 않아요 (영문 대문자 A–Z, 숫자 2–7)"
-            return
-        }
-        otpStatus.setTextColor(Ui.OK)
-        otpStatus.text = "현재 코드 ${Totp.code(secret)} · ${Totp.secondsLeft()}초 남음 — Google OTP 앱 숫자와 같으면 정상이에요"
+    /** 입력칸 값(없으면 저장된 값)으로 메일 접속만 시험 */
+    private fun testMail() {
+        val addr = mailField.text.toString().trim()
+        val mpw = mailPwField.text.toString()
+        val host = hostField.text.toString().trim()
+        if (addr.isEmpty()) return toast("메일 주소를 입력해 주세요")
+        if (mpw.isEmpty() && !Secrets.has(this, Secrets.MAIL_PASSWORD)) return toast("메일 앱 비밀번호를 입력해 주세요")
+        // 시험하려면 값이 저장돼 있어야 하므로 메일 정보만 먼저 저장
+        Secrets.put(this, Secrets.MAIL_ADDRESS, addr)
+        if (mpw.isNotEmpty()) Secrets.put(this, Secrets.MAIL_PASSWORD, mpw)
+        Secrets.put(this, Secrets.MAIL_HOST, host)
+        mailStatus.setTextColor(Ui.sub(this))
+        mailStatus.text = "확인 중…"
+        Thread {
+            val msg = try {
+                Ui.OK to MailOtpReader(this).test()
+            } catch (e: javax.mail.AuthenticationFailedException) {
+                Ui.BAD to "로그인 거부: 메일 주소나 앱 비밀번호를 확인하세요"
+            } catch (e: Exception) {
+                Ui.BAD to "실패: ${e.message}"
+            }
+            runOnUiThread { mailStatus.setTextColor(msg.first); mailStatus.text = msg.second }
+        }.start()
     }
 
     private fun save() {
         val id = idField.text.toString().trim()
         val pw = pwField.text.toString()
-        val otp = otpField.text.toString().trim()
+        val addr = mailField.text.toString().trim()
+        val mpw = mailPwField.text.toString()
+        val host = hostField.text.toString().trim()
         val key = keyField.text.toString().trim()
         if (id.isEmpty()) return toast("아이디를 입력해 주세요")
         if (pw.isEmpty() && !Secrets.has(this, Secrets.PORTAL_PW)) return toast("비밀번호를 입력해 주세요")
-        if (otp.isEmpty() && !Secrets.has(this, Secrets.OTP_SECRET)) return toast("OTP 키를 입력해 주세요")
-        if (otp.isNotEmpty() && !Totp.isValid(otp)) return toast("OTP 키 형식이 맞지 않아요")
+        if (!addr.contains('@')) return toast("메일 주소를 입력해 주세요")
+        if (mpw.isEmpty() && !Secrets.has(this, Secrets.MAIL_PASSWORD)) return toast("메일 앱 비밀번호를 입력해 주세요")
+        if (host.isEmpty() && MailOtpReader.hostFor(addr) == null) return toast("이 메일은 IMAP 서버를 직접 입력해야 해요")
 
         Secrets.put(this, Secrets.PORTAL_ID, id)
         if (pw.isNotEmpty()) Secrets.put(this, Secrets.PORTAL_PW, pw)
-        if (otp.isNotEmpty()) Secrets.put(this, Secrets.OTP_SECRET, Totp.normalize(otp))
+        Secrets.put(this, Secrets.MAIL_ADDRESS, addr)
+        if (mpw.isNotEmpty()) Secrets.put(this, Secrets.MAIL_PASSWORD, mpw)
+        Secrets.put(this, Secrets.MAIL_HOST, host)
         if (key.isNotEmpty()) Secrets.put(this, Secrets.CLAUDE_KEY, key)
         Store.setFlag(this, "loginBlocked", false)
         Store.setFlag(this, "loginFailNotified", false)
@@ -124,7 +150,4 @@ class SetupActivity : Activity() {
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-
-    override fun onResume() { super.onResume(); handler.post(tick) }
-    override fun onPause() { super.onPause(); handler.removeCallbacks(tick) }
 }

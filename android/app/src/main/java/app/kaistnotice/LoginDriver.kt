@@ -21,11 +21,13 @@ data class LoginResult(val ok: Boolean, val reason: String, val badCredentials: 
 
 /**
  * WebView로 KAIST SSO 로그인을 자동 진행한다. (메인 스레드에서 호출)
- * 흐름(CS350_KaistEvents 참고): 포털 공지 페이지 → 'SSO 로그인' 버튼 → ID/PW 탭 → 2차 인증(Google OTP) → 새 기기 등록 → 포털
+ * 흐름(CS350_KaistEvents 참고): 포털 공지 페이지 → 'SSO 로그인' 버튼 → ID/PW 탭
+ *   → 2차 인증 '외부 메일' 선택 → 인증번호 발송 → 메일(IMAP)에서 번호 읽기 → 입력 → 새 기기 등록 → 포털
  *
  * 안전장치
- * - 계정 정보는 kaist.ac.kr 도메인 페이지에만 입력한다. 다른 도메인으로는 이동 자체를 막는다.
+ * - 계정 정보는 kaist.ac.kr 도메인 페이지에만 입력. 다른 도메인으로는 이동 자체를 막는다.
  * - ID/PW 제출은 1회만. 비밀번호 오류가 보이면 즉시 중단(계정 잠금 방지).
+ * - 메일 로그인이 거부되면 중단(메일 계정 잠금 방지).
  * - 진단 기록에는 입력값을 남기지 않는다.
  */
 class LoginDriver(private val ctx: Context, private val web: WebView) {
@@ -74,11 +76,10 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
         return host == "kaist.ac.kr" || host.endsWith(".kaist.ac.kr")
     }
 
-    suspend fun run(timeoutMs: Long = 150_000): LoginResult {
-        val c = Secrets.get(ctx, Secrets.PORTAL_ID)
-        val p = Secrets.get(ctx, Secrets.PORTAL_PW)
-        val otp = Secrets.get(ctx, Secrets.OTP_SECRET)
-        if (c.isNullOrBlank() || p.isNullOrBlank() || otp.isNullOrBlank()) return LoginResult(false, "계정 정보 미설정")
+    suspend fun run(timeoutMs: Long = 240_000): LoginResult {
+        val id = Secrets.get(ctx, Secrets.PORTAL_ID)
+        val pw = Secrets.get(ctx, Secrets.PORTAL_PW)
+        if (id.isNullOrBlank() || pw.isNullOrBlank() || !Secrets.portalConfigured(ctx)) return LoginResult(false, "계정 정보 미설정")
 
         setup()
         log("시작")
@@ -86,10 +87,8 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
 
         var ssoClicks = 0
         var idpwSubmits = 0
-        var otpChoose = 0
-        var otpSubmits = 0
+        var mailRounds = 0
         var deviceClicks = 0
-        var lastOtpCode = ""
         val end = System.currentTimeMillis() + timeoutMs
 
         while (System.currentTimeMillis() < end) {
@@ -118,22 +117,13 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
                         continue // 제출 후 이동 대기
                     }
                     idpwSubmits++
-                    val r = eval("($FILL_IDPW_JS)(${JSONObject.quote(c)}, ${JSONObject.quote(p)})")
-                    log("ID/PW 입력: $r")
+                    log("ID/PW 입력: ${eval("($FILL_IDPW_JS)(${JSONObject.quote(id)}, ${JSONObject.quote(pw)})")}")
                 }
                 "second" -> {
-                    if (otpChoose == 0) { // 기본 선택이 이메일일 수 있으므로 항상 OTP를 먼저 고름
-                        otpChoose++
-                        log("OTP 방식 선택: ${eval(CHOOSE_OTP_JS)}")
-                        continue
-                    }
-                    val code = Totp.code(otp)
-                    if (code == lastOtpCode) continue // 같은 코드로 재시도하지 않음
-                    if (otpSubmits >= 3) return snapshotFail("OTP 3회 실패: ${(err + " " + lastAlert).trim()}")
-                    if (Totp.secondsLeft() < 4) continue // 코드가 곧 바뀌면 기다림
-                    otpSubmits++
-                    lastOtpCode = code
-                    log("OTP 입력 ${otpSubmits}회: ${eval("($FILL_OTP_JS)(${JSONObject.quote(code)})")}")
+                    if (mailRounds >= 2) return snapshotFail("메일 인증 2회 실패: ${(err + " " + lastAlert).trim()}")
+                    mailRounds++
+                    val r = secondFactorByMail()
+                    if (r != null) return r // 치명적 실패
                 }
                 "device" -> {
                     deviceClicks++
@@ -143,6 +133,44 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
             }
         }
         return snapshotFail("시간 초과")
+    }
+
+    /**
+     * 2차 인증: 외부 메일로 인증번호 받기.
+     * 성공적으로 번호를 입력했으면 null(다음 화면으로 진행), 되돌릴 수 없는 실패면 LoginResult.
+     */
+    private suspend fun secondFactorByMail(): LoginResult? {
+        val reader = MailOtpReader(ctx)
+        try {
+            // 발송 '직전'에 기준점을 잡아야 예전 인증메일을 잘못 읽지 않음
+            try {
+                withContext(Dispatchers.IO) { reader.open() }
+            } catch (e: Exception) {
+                log("메일 접속 실패: ${e.message}")
+                val auth = e is javax.mail.AuthenticationFailedException
+                return LoginResult(false, if (auth) "인증 메일 로그인 실패 (메일 주소·앱 비밀번호 확인)" else "인증 메일 접속 실패: ${e.message}", badCredentials = auth)
+            }
+            log("메일 방식 선택: ${eval(CHOOSE_MAIL_JS)}")
+            delay(1000)
+            log("인증번호 발송: ${eval(SEND_JS)}")
+
+            // 입력칸이 보일 때까지 최대 15초
+            var ready = false
+            repeat(15) {
+                if (!ready) {
+                    ready = eval(INPUT_VISIBLE_JS) == "yes"
+                    if (!ready) delay(1000)
+                }
+            }
+            if (!ready) { log("인증번호 입력칸을 찾지 못함"); return snapshotFail("인증번호 입력칸 없음") }
+
+            val code = withContext(Dispatchers.IO) { reader.waitForCode() }
+                ?: return snapshotFail("인증번호 메일이 오지 않음 (KAIST에 등록된 외부 메일과 같은지 확인)")
+            log("인증번호 입력: ${eval("($FILL_CODE_JS)(${JSONObject.quote(code)})")}")
+            return null
+        } finally {
+            withContext(Dispatchers.IO) { reader.close() }
+        }
     }
 
     private suspend fun snapshotFail(reason: String): LoginResult {
@@ -155,16 +183,12 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
         /** 현재 페이지 종류 판별 */
         private val PROBE_JS = """
         (function(){
-          function vis(e){return !!e && e.offsetParent!==null;}
           var h=location.hostname, u=location.href;
           var err=(document.querySelector('#resultMsg')||{}).innerText||'';
           if(document.querySelector('#btn-sso-login')) return JSON.stringify({type:'portal-login'});
           if(document.querySelector('#login_id')) return JSON.stringify({type:'sso-login', err:err});
           if(document.querySelector("a[href='javascript:setDevice();']")) return JSON.stringify({type:'device'});
-          if(/second/i.test(u) || document.querySelector('#crtfc_no')){
-            var inp=document.querySelector('#crtfc_no, input[name=crtfc_no]');
-            return JSON.stringify({type:'second', err:err, needChoose: !vis(inp)});
-          }
+          if(/second/i.test(u)) return JSON.stringify({type:'second', err:err});
           if(h==='portal.kaist.ac.kr' && !/login|passni/i.test(u)) return JSON.stringify({type:'portal'});
           return JSON.stringify({type:'unknown', url:u});
         })()
@@ -185,29 +209,52 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
         }
         """.trimIndent()
 
-        /** 2차 인증 방식 중 OTP(Google OTP) 선택 */
-        private val CHOOSE_OTP_JS = """
+        /** 2차 인증 방식 중 '외부 메일' 선택 */
+        private val CHOOSE_MAIL_JS = """
         (function(){
           function vis(e){return !!e && e.offsetParent!==null;}
-          var direct=document.querySelector('input[type=radio][id*=otp i], input[type=radio][value*=otp i]');
-          if(direct){direct.click(); return 'radio:'+(direct.id||direct.value);}
-          var c=[].slice.call(document.querySelectorAll('label,a,li,button,span,div')).filter(vis);
-          var o=c.find(function(e){var t=(e.innerText||'').trim(); return t.length>0 && t.length<40 && /otp|구글|google/i.test(t) && !/메일|mail|sms|문자|발송/i.test(t);});
+          var d=document.querySelector('input#email, input[value="email" i]');
+          if(d){d.click(); return 'radio';}
+          var c=[].slice.call(document.querySelectorAll('label,a,li,button,span')).filter(vis);
+          var o=c.find(function(e){var t=(e.innerText||'').trim(); return t.length>0 && t.length<30 && /외부|이메일|e-?mail/i.test(t);});
           if(o){o.click(); return 'text:'+o.innerText.trim().slice(0,20);}
-          return 'no-otp-option';
+          return 'no-mail-option';
         })()
         """.trimIndent()
 
-        private val FILL_OTP_JS = """
+        /** '인증번호 발송/전송' 버튼 (선택만으로 발송되는 구조면 없음) */
+        private val SEND_JS = """
+        (function(){
+          function vis(e){return !!e && e.offsetParent!==null;}
+          var b=[].slice.call(document.querySelectorAll('a,button,input[type=button]')).filter(vis);
+          var order=[/인증\s*번호\s*(발송|전송)/, /발송/, /전송/];
+          for(var i=0;i<order.length;i++){
+            var x=b.find(function(e){return order[i].test((e.innerText||e.value||'').trim());});
+            if(x){x.click(); return 'clicked:'+(x.innerText||x.value).trim().slice(0,15);}
+          }
+          return 'no-send-button';
+        })()
+        """.trimIndent()
+
+        private val INPUT_VISIBLE_JS = """
+        (function(){
+          function vis(e){return !!e && e.offsetParent!==null;}
+          var i=[].slice.call(document.querySelectorAll('#crtfc_no, input[name=crtfc_no], input[id*=crtfc i], input[name*=auth i][type=text]')).find(vis);
+          return i ? 'yes' : 'no';
+        })()
+        """.trimIndent()
+
+        private val FILL_CODE_JS = """
         function(code){
           function vis(e){return !!e && e.offsetParent!==null;}
-          var input=[].slice.call(document.querySelectorAll('#crtfc_no, input[name=crtfc_no], input[id*=otp i], input[name*=otp i], input[id*=crtfc i], input[type=tel], input[type=number]')).find(vis);
+          var input=[].slice.call(document.querySelectorAll('#crtfc_no, input[name=crtfc_no], input[id*=crtfc i], input[name*=auth i][type=text]')).find(vis);
           if(!input) return 'no-input';
           input.focus(); input.value=code;
           input.dispatchEvent(new Event('input',{bubbles:true})); input.dispatchEvent(new Event('change',{bubbles:true}));
           var b=[].slice.call(document.querySelectorAll('a,button,input[type=button],input[type=submit]')).filter(vis);
-          var ok=b.find(function(x){var t=(x.innerText||x.value||'').trim(); return /^(확인|인증|인증하기|로그인|Confirm|Login)$/i.test(t);})
-               || b.find(function(x){var t=(x.innerText||x.value||'').trim(); return /확인|인증/.test(t) && !/발송|전송|취소|재/.test(t);});
+          var ok=b.find(function(x){var t=(x.innerText||x.value||'').trim(); return /확인/.test(t) && !/발송/.test(t);})
+               || b.find(function(x){var t=(x.innerText||x.value||'').trim(); return /인증/.test(t) && !/발송|전송/.test(t);})
+               || document.querySelector('a.btn_login');
           if(ok){ok.click(); return 'submitted';}
           input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,bubbles:true}));
           return 'submitted-enter';

@@ -8,7 +8,7 @@ KAIST 포털 공지 중 **교내 근로(근로장학생 등)**와 **유급 조�
 android/   네이티브 앱 (Kotlin) — 자동 로그인, 15분 주기 확인, 알림, 암호화 저장
 web/       index.html  설치 홈페이지 (APK 다운로드 버튼)
            app.html    앱 화면. 앱은 GitHub Pages의 이 파일을 불러와 그림 → 화면 수정은 재설치 없이 반영
-tests/     분류 규칙·TOTP 로직 검사 (node tests/logic.test.mjs)
+tests/     분류 규칙·인증번호 메일 파싱 검사 (node tests/logic.test.mjs)
 .github/   main에 push하면 APK 빌드 → Releases 게시 → Pages 배포
 ```
 
@@ -16,13 +16,14 @@ tests/     분류 규칙·TOTP 로직 검사 (node tests/logic.test.mjs)
 
 1. 알람(절전 중에도 울리는 `setAndAllowWhileIdle`) → 15분마다 확인 작업 실행
 2. 포털 공지 API(`/wz/api/board/recents`) 조회. 세션이 풀려 있으면 화면 없는 WebView로 SSO 자동 로그인
-   (ID/PW 탭 → 2차 인증 Google OTP → 새 기기 등록 → 포털)
+   (ID/PW 탭 → 2차 인증 '외부 메일' → 메일(IMAP)에서 인증번호 읽기 → 새 기기 등록 → 포털)
 3. 새 공지 본문 수집 → 키워드 사전필터 → (API 키가 있으면) Claude 판단 → 저장 → 조건에 맞으면 알림
 4. 알림을 누르면 앱 안에서 공지 원문 표시
 
 ## 보안
 
-- 아이디·비밀번호·OTP 키·Claude API 키: Android Keystore(AES-256-GCM)로 암호화해 앱 전용 저장소에만 저장. 백업·기기 이전 제외
+- 포털 아이디·비밀번호, 인증 메일 주소·앱 비밀번호, Claude API 키: Android Keystore(AES-256-GCM)로 암호화해 앱 전용 저장소에만 저장. 백업·기기 이전 제외
+- 인증 메일은 KAIST 인증번호만 받는 전용 메일을 권장 (앱 비밀번호가 유출돼도 그 메일함만 노출)
 - 입력은 네이티브 화면(SetupActivity, 캡처 차단)에서만. 웹 화면(app.html)이 쓰는 Bridge는 계정 정보를 읽을 수 없음
 - 계정 정보는 `kaist.ac.kr` 페이지에만 입력. 로그인 WebView는 다른 도메인 이동을 차단
 - ID/PW는 실행당 1회만 제출, 거부되면 자동 로그인을 멈춤(계정 잠금 방지)
@@ -39,7 +40,7 @@ tests/     분류 규칙·TOTP 로직 검사 (node tests/logic.test.mjs)
 
 ## 아직 실기기로 확인하지 못한 부분
 
-- KAIST 2차 인증 화면에서 'Google OTP' 선택지·입력칸을 찾는 선택자 (일반적인 패턴으로 작성. 실패 시 진단 정보에 화면 구조가 기록됨)
+- KAIST 2차 인증 화면의 '외부 메일' 선택지·발송 버튼 선택자 (CS350_KaistEvents와 같은 선택자. 실패 시 진단 정보에 화면 구조가 기록됨)
 - 화면 없는 WebView 로그인이 기종별로 정상 동작하는지 (안 되면 '로그인 과정 보기'로 대체 가능)
 
 ## 참고한 공개 코드
