@@ -12,7 +12,7 @@ data class Judgement(
     val deadline: String = "",
     val reason: String = "",
     val by: String = "rule",     // ai | rule | filter
-    val requirePaid: Boolean = true,
+    val payRule: String = Category.PAY_REQUIRED,
     val engine: String = "",     // Claude | Gemini (AI가 판단했을 때)
     val review: Boolean = false  // AI는 아니라는데 키워드 규칙은 맞다고 본 공지 → 알림 없이 '확인 필요'
 ) {
@@ -22,8 +22,9 @@ data class Judgement(
             review -> false
             !undergradOk -> false
             category == "none" || category.isBlank() -> false
-            requirePaid -> paid == true
-            else -> paid != false
+            payRule == Category.PAY_REQUIRED -> paid == true
+            payRule == Category.PAY_NOT_UNPAID -> paid != false
+            else -> true
         }
 }
 
@@ -69,7 +70,7 @@ object Classifier {
             if (!ruleHit(c, title, body)) continue
             // 교내 근로(기본 규칙)는 무보수가 명시되지 않으면 보수 있음으로 봄
             val paid = if (c.id == Category.WORK_ID && c.keywordRegex() == null) !UNPAID.containsMatchIn(t) else paidMention
-            return Judgement(c.id, paid, requirePaid = c.requirePaid,
+            return Judgement(c.id, paid, payRule = c.pay,
                 reason = if (paid) "${c.name} 키워드 + 보수 언급" else "${c.name} 키워드, 보수 없음/미상")
         }
         return Judgement("none", null, reason = "해당 없음")
@@ -111,7 +112,7 @@ undergrad_ok: 학부생 지원 불가(대학원생만 등)가 명시되면 false
             deadline = j.optString("deadline"),
             reason = j.optString("reason"),
             by = "ai",
-            requirePaid = cat?.requirePaid ?: true,
+            payRule = cat?.pay ?: Category.PAY_REQUIRED,
             engine = engine
         )
     }

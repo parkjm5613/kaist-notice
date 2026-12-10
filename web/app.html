@@ -142,16 +142,17 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; padding: 0 8px;
     background: var(--bg); border-top: 1px solid var(--line); }
   nav button { flex: 1; height: 52px; color: var(--faint); display: grid; place-items: center; position: relative; transition: color .2s ease; }
-  nav button svg { width: 26px; height: 26px; }
+  nav button svg.i { width: 26px; height: 26px; }
   nav button svg .f { fill: transparent; transition: fill .2s ease; }
   nav button svg .hole { fill: transparent; }
   nav button.on { color: var(--ink); }
   nav button.on svg .f { fill: currentColor; }
   nav button.on svg .hole { fill: var(--bg); }
+  nav #unread { position: absolute; inset: 0; pointer-events: none; }   /* 배지가 아이콘 위치를 밀지 않게 */
   nav .badge { position: absolute; top: 7px; left: calc(50% + 7px); min-width: 17px; padding: 0 5px; border-radius: 6px; background: var(--work); color: #fff; font-size: 10.5px; line-height: 17px; font-weight: 700; }
 </style>
 <nav>
-  <button data-tab="match" class="on" aria-label="알림"><svg class="i" viewBox="0 0 24 24"><path class="f" d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span id="unread"></span></button>
+  <button data-tab="match" class="on" aria-label="알림"><svg class="i" viewBox="0 0 24 24"><path class="f" d="M6 15.2V10.2a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 19.7a2 2 0 0 0 4 0"/></svg><span id="unread"></span></button>
   <button data-tab="all" aria-label="전체 공지"><svg class="i" viewBox="0 0 24 24"><path class="f" d="M3.5 10.2v3.6a1.4 1.4 0 0 0 1.4 1.4H7l8.5 4.3V4.5L7 8.8H4.9a1.4 1.4 0 0 0-1.4 1.4z"/><path d="M7 15.2l1.1 3.9a1.3 1.3 0 0 0 2.5-.7l-.5-2"/><path d="M18.7 9.3a3.6 3.6 0 0 1 0 5.4"/></svg></button>
   <button data-tab="settings" aria-label="설정"><svg class="i" viewBox="0 0 24 24"><path class="f" d="M12.22 2.5h-.44a1.9 1.9 0 0 0-1.9 1.9v.17a1.9 1.9 0 0 1-.95 1.64l-.41.24a1.9 1.9 0 0 1-1.9 0l-.14-.08a1.9 1.9 0 0 0-2.6.7l-.22.37a1.9 1.9 0 0 0 .7 2.6l.14.09a1.9 1.9 0 0 1 .95 1.63v.48a1.9 1.9 0 0 1-.95 1.65l-.14.08a1.9 1.9 0 0 0-.7 2.6l.22.37a1.9 1.9 0 0 0 2.6.7l.14-.08a1.9 1.9 0 0 1 1.9 0l.41.24a1.9 1.9 0 0 1 .95 1.64v.17a1.9 1.9 0 0 0 1.9 1.9h.44a1.9 1.9 0 0 0 1.9-1.9v-.17a1.9 1.9 0 0 1 .95-1.64l.41-.24a1.9 1.9 0 0 1 1.9 0l.14.08a1.9 1.9 0 0 0 2.6-.7l.22-.38a1.9 1.9 0 0 0-.7-2.6l-.14-.07a1.9 1.9 0 0 1-.95-1.66v-.47a1.9 1.9 0 0 1 .95-1.65l.14-.09a1.9 1.9 0 0 0 .7-2.6l-.22-.36a1.9 1.9 0 0 0-2.6-.7l-.14.08a1.9 1.9 0 0 1-1.9 0l-.41-.24a1.9 1.9 0 0 1-.95-1.64V4.4a1.9 1.9 0 0 0-1.9-1.9z"/><circle class="hole" cx="12" cy="12" r="2.9"/></svg></button>
 </nav>
@@ -295,6 +296,14 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .keycard { background: var(--card); border-radius: 20px; padding: 16px 18px; box-shadow: var(--shadow); font-size: 14px; color: var(--sub); line-height: 1.6;
     display: flex; align-items: center; gap: 12px; }
   .keycard span { flex: 1; }
+  .limit { align-self: stretch; margin-top: 4px; padding: 13px 15px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow), 0 0 0 1px var(--line);
+    display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--sub); line-height: 1.5; }
+  .limit b { display: block; color: var(--ink); font-size: 14px; font-weight: 650; }
+  .limit span { flex: 1; }
+  .limit .ring { width: 30px; height: 30px; flex: none; }
+  .limit .ring circle { fill: none; stroke-width: 3; }
+  .limit .ring .bg { stroke: var(--line); }
+  .limit .ring .fg { stroke: var(--warn); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset 1s linear; }
   .cin { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px 12px; background: var(--bg); }
   .cin textarea { flex: 1; resize: none; border: 0; outline: none; min-height: 44px; max-height: 132px; padding: 11px 14px; border-radius: 16px;
     background: var(--card); box-shadow: var(--shadow), 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-size: 15px; line-height: 1.45;
@@ -375,9 +384,9 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 
   // 기본 분류 (Category.kt와 같은 내용)
   const DEFAULT_CATS = [
-    { id: 'work', name: '교내 근로', requirePaid: false, keywords: [], builtin: true, custom: false,
+    { id: 'work', name: '교내 근로', pay: 'not_unpaid', requirePaid: false, keywords: [], builtin: true, custom: false,
       criteria: '교내에서 돈을 버는 일자리·근로 모집 (근로장학생, 학생근로, 아르바이트, 사무·연구 보조 등). 장학금을 받는 쪽의 신청 안내는 제외.' },
-    { id: 'teach', name: '교육 활동', requirePaid: true, keywords: [], builtin: true, custom: false,
+    { id: 'teach', name: '교육 활동', pay: 'required', requirePaid: true, keywords: [], builtin: true, custom: false,
       criteria: '캠프·멘토링·교육 프로그램·수업에서 사용자가 가르치거나 돕는 쪽으로 참여하는 역할 모집 (조교, 튜터, 멘토, 강사, 운영요원·스태프 등). 사용자가 배우는 쪽(멘티, 참가자, 수강생, 교육생)인 모집은 제외.' }
   ];
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -535,7 +544,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     state.status = api.status();
     paintTheme();
     renderTop(); renderBanners();
-    const unread = state.notices.filter(n => n.notify && !n.read).length;
+    const unread = matchList().filter(n => n.notify && !n.read).length;
     if (unread !== state.unread) {
       $('#unread').innerHTML = unread ? '<span class="badge">' + unread + '</span>' : '';
       const bd = $('#unread .badge');
@@ -571,13 +580,22 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     if ($('#banners').innerHTML !== html) $('#banners').innerHTML = html;
   }
 
+  const MAX_ALL = 100, PER_CATEGORY = 10;   // Store.kt와 같음
+  // 알림 탭: 분류마다 가장 최근 10개 (알림 대상 + 확인 필요)
+  function matchList() {
+    const byCat = {};
+    state.notices.filter(n => n.notify || n.review).sort((a, b) => b.id - a.id).forEach(n => {
+      const k = n.category || 'none'; (byCat[k] = byCat[k] || []).length < PER_CATEGORY && byCat[k].push(n);
+    });
+    return Object.values(byCat).flat();
+  }
   function filtered() {
-    let list = state.notices.slice().sort((a, b) => b.id - a.id);
     if (state.tab === 'match') {
-      list = list.filter(n => n.notify || n.review);   // '확인 필요'(AI와 키워드 판단이 다른 공지)도 함께
+      let list = matchList();
       if (state.filter !== 'all') list = list.filter(n => n.category === state.filter);
+      return list.sort((a, b) => b.id - a.id);
     }
-    return list;
+    return state.notices.slice().sort((a, b) => b.id - a.id).slice(0, MAX_ALL);   // 전체 공지: 최근 100개
   }
   function cardHtml(n) {
     const facts = [];
@@ -599,7 +617,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   }
   const PLUS = '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
   function segHtml() {
-    const all = state.notices.filter(n => n.notify || n.review);
+    const all = matchList();
     const count = id => all.filter(n => id === 'all' || n.category === id).length;
     if (state.filter !== 'all' && !catById(state.filter)) state.filter = 'all';
     const chip = (id, label, long) => '<button class="' + (state.filter === id ? 'on' : '') + '" data-filter="' + esc(id) + '"' +
@@ -659,19 +677,19 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       row('다음 확인', '<span class="v">' + esc(s.nextAlarm || '-') + '</span>') +
       row('마지막 자동 로그인', '<span class="v">' + esc(s.lastLogin || '-') + '</span>') +
       '</div>';
+    html += '<div class="sect">기능</div><div class="group">' +
+      '<button class="row" data-act="openChat"><span class="k">개인 커스텀<span class="s">' + esc(cats().map(x => x.name).join(' · ')) + '</span></span>' +
+        (!s.aiEnabled ? '<span class="v">키 필요</span>' : (s.aiBlockedUntil > Date.now() ? '<span class="v">한도 · ' + esc(whenText(s.aiBlockedUntil).replace(/^오늘 /, '')) + '까지</span>' : done(esc(s.aiEngine || '사용 중')))) + ICON.chev + '</button>' +
+      row('확인 주기', '<div class="mseg" id="interval" role="radiogroup" aria-label="확인 주기"><span class="pill"></span>' +
+        [15, 30, 60].map(m => '<button data-min="' + m + '" role="radio" aria-checked="' + (s.interval == m) + '"' + (s.interval == m ? ' class="on"' : '') + '>' + m + '분</button>').join('') + '</div>') +
+      row('다크 모드', darkSwitch()) +
+      '</div>';
     html += '<div class="sect">계정 및 권한</div><div class="group">' +
       '<button class="row" data-act="openSetup"><span class="k">계정<span class="s">' +
         (s.configured ? esc(s.portalId) : '포털 아이디·비밀번호, 2차 인증 메일') + '</span></span>' +
         (s.configured ? done('완료') : '<span class="sbtn">설정</span>') + '</button>' +
       row('알림 권한', s.notifAllowed ? done('허용됨') : todo('openNotificationSettings', '허용')) +
       row('배터리 최적화', s.batteryExempt ? done('해제됨') : todo('requestBatteryExemption', '해제')) +
-      '</div>';
-    html += '<div class="sect">기능</div><div class="group">' +
-      '<button class="row" data-act="openChat"><span class="k">개인 커스텀<span class="s">' + esc(cats().map(x => x.name).join(' · ')) + '</span></span>' +
-        (s.aiEnabled ? done(esc(s.aiEngine || '사용 중')) : '<span class="v">키 필요</span>') + ICON.chev + '</button>' +
-      row('확인 주기', '<div class="mseg" id="interval" role="radiogroup" aria-label="확인 주기"><span class="pill"></span>' +
-        [15, 30, 60].map(m => '<button data-min="' + m + '" role="radio" aria-checked="' + (s.interval == m) + '"' + (s.interval == m ? ' class="on"' : '') + '>' + m + '분</button>').join('') + '</div>') +
-      row('다크 모드', darkSwitch()) +
       '</div>';
     html += '<div class="sect">문제 해결</div><div class="group">' +
       tool('openLoginTest', '자동 로그인 과정') +
@@ -894,6 +912,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     else if (a === 'toggleDiag') toggleDiag(act);
     else if (a === 'openChat') openChat();
     else if (a === 'addCat') openCatSheet('add');
+    else if (a === 'resendChat') resendChat();
     else api.call(a);
   });
 
@@ -901,7 +920,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   // 대화 요청은 네이티브가 보냄 → API 키는 이 화면으로 오지 않음
   const CHAT_OK = DEMO || (!!A && (typeof A.chatCategory === 'function' || typeof A.claudeChat === 'function'));
   const PER_CAT = DEMO || (!!A && typeof A.chatCategory === 'function');
-  const chat = { open: false, cat: 'teach', msgs: [], pending: null, pendingCat: null };
+  const chat = { open: false, cat: 'teach', msgs: [], pending: null, pendingCat: null, block: null, blockTimer: null };
   const histKey = id => 'kn-chat-' + id;
   function loadHist(id) { try { return JSON.parse(localStorage.getItem(histKey(id)) || '[]') || []; } catch (e) { return []; } }
   function saveHist(id, msgs) { try { localStorage.setItem(histKey(id), JSON.stringify(msgs.slice(-40))); } catch (e) {} }
@@ -918,6 +937,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const input = $('#chatInput'), sendBtn = $('#chatSend'), scroller = $('#chatScroll');
   const toBottom = smooth => scroller.scrollTo({ top: scroller.scrollHeight, behavior: smooth && !RM ? 'smooth' : 'auto' });
   const chatCat = () => catById(chat.cat) || cats()[0];
+  const PAY_LABEL = { required: '보수 있는 공지만', not_unpaid: '무보수 명시만 제외', any: '보수 조건 없음' };
+  const payOf = c => c.pay || (c.requirePaid ? 'required' : (c.builtin ? 'not_unpaid' : 'any'));
 
   function critHtml() {
     const c = chatCat(), kw = (c.keywords || []).length;
@@ -925,7 +946,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     return '<div class="lab"><span>지금 찾는 공지</span><span class="tag">' + tag + '</span></div>' +
       '<div class="nm" style="--dot:' + catColor(c.id) + '">' + esc(c.name) + '</div>' +
       '<div class="ds">' + esc(c.criteria) + '</div>' +
-      '<div class="facts"><span class="fact dim">' + (c.requirePaid ? '보수 있는 공지만' : '무보수 명시만 제외') + '</span>' +
+      '<div class="facts"><span class="fact dim">' + PAY_LABEL[payOf(c)] + '</span>' +
       '<span class="fact dim">' + (kw ? '키워드 ' + kw + '개' : (c.builtin ? '기본 키워드' : '키워드 없음')) + '</span></div>';
   }
   function msgHtml(m, last) {
@@ -949,10 +970,74 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     else if (!PER_CAT && c.id !== 'teach') html = '<div class="keycard"><span>이 분류는 앱을 새 버전으로 업데이트하면 대화할 수 있어요.</span></div>';
     else if (!chat.msgs.length && !pending) html = '<div class="intro">‘' + esc(c.name) + '’에 어떤 공지를 담을지 말해 주세요. 바꾼 기준은 다음 확인부터 적용돼요.</div>' +
       '<div class="chips">' + (SUGGEST[c.id] || SUGGEST.other).map(t => '<button class="chip" data-say="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>';
-    else html = chat.msgs.map((m, i) => msgHtml(m, i === chat.msgs.length - 1 && !pending)).join('') + (pending ? '<div class="msg ai typing" aria-label="답변 쓰는 중"><i></i><i></i><i></i></div>' : '');
+    else html = chat.msgs.map((m, i) => msgHtml(m, i === chat.msgs.length - 1 && !pending)).join('') + limitHtml() + (pending ? '<div class="msg ai typing" aria-label="답변 쓰는 중"><i></i><i></i><i></i></div>' : '');
     $('#msgs').innerHTML = html;
-    input.disabled = !chatReady() || (!PER_CAT && c.id !== 'teach');
+    input.disabled = !chatReady() || (!PER_CAT && c.id !== 'teach') || !!activeBlock();
+    input.placeholder = activeBlock() ? '사용 한도가 풀리면 보낼 수 있어요' : '어떤 공지를 찾을까요?';
     updateSend();
+    tickBlock();
+  }
+
+  // ---------- 사용 한도 (AI가 잠시 막혔을 때 남은 시간) ----------
+  function activeBlock() {
+    const until = Math.max((chat.block && chat.block.until) || 0, state.status.aiBlockedUntil || 0);
+    if (until <= Date.now()) return null;
+    const daily = chat.block && chat.block.until === until ? chat.block.daily : !!state.status.aiBlockedDaily;
+    return { until, daily, engine: (chat.block && chat.block.engine) || state.status.aiEngine || 'AI' };
+  }
+  function whenText(t) {
+    const d = new Date(t), now = new Date();
+    const day = d.toDateString() === now.toDateString() ? '오늘' : '내일';
+    const h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0');
+    return day + ' ' + (h < 12 ? '오전 ' : '오후 ') + ((h % 12) || 12) + ':' + m;
+  }
+  function leftText(ms) {
+    const s = Math.ceil(ms / 1000);
+    if (s < 60) return s + '초';
+    const m = Math.floor(s / 60), r = s % 60;
+    return m >= 60 ? Math.floor(m / 60) + '시간 ' + (m % 60) + '분' : m + '분' + (r ? ' ' + r + '초' : '');
+  }
+  function limitHtml() {
+    const b = activeBlock();
+    if (!b) {
+      // 막혔다가 풀렸고, 마지막 질문에 답이 없으면 다시 보내기
+      const last = chat.msgs[chat.msgs.length - 1];
+      return chat.block && last && last.role === 'user' && !chat.pending
+        ? '<div class="limit"><span><b>다시 보낼 수 있어요</b>사용 한도가 풀렸어요.</span><button class="sbtn" data-act="resendChat">다시 보내기</button></div>' : '';
+    }
+    const from = (chat.block && chat.block.until === b.until && chat.block.from) || Date.now();
+    const left = b.until - Date.now(), total = Math.max(1, b.until - from);
+    const C = 2 * Math.PI * 12, off = b.daily ? 0 : C * (1 - Math.min(1, left / total));
+    return '<div class="limit"><svg class="ring" viewBox="0 0 30 30"><circle class="bg" cx="15" cy="15" r="12"/>' +
+      '<circle class="fg" cx="15" cy="15" r="12" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"/></svg>' +
+      '<span><b>' + esc(b.engine) + ' 사용 한도에 걸렸어요</b><em id="limitLeft" style="font-style:normal">' +
+      (b.daily ? '오늘 무료 한도를 다 썼어요. ' + whenText(b.until) + '에 풀려요.' : '약 ' + leftText(left) + ' 뒤에 다시 보낼 수 있어요.') + '</em></span></div>';
+  }
+  // 1초마다 남은 시간만 고쳐 쓰고, 풀리면 다시 그림
+  function tickBlock() {
+    clearInterval(chat.blockTimer);
+    const b = activeBlock();
+    if (!b || !chat.open) return;
+    if (!chat.block || chat.block.until !== b.until) chat.block = Object.assign({ from: Date.now() }, b);
+    chat.blockTimer = setInterval(() => {
+      const now = activeBlock();
+      if (!now) { clearInterval(chat.blockTimer); state.status.aiBlockedUntil = 0; renderChat(); enterLast(1); return; }
+      const el = document.getElementById('limitLeft');
+      if (el && !now.daily) el.textContent = '약 ' + leftText(now.until - Date.now()) + ' 뒤에 다시 보낼 수 있어요.';
+      const fg = document.querySelector('.limit .ring .fg');
+      if (fg && !now.daily) { const C = 2 * Math.PI * 12, total = Math.max(1, now.until - chat.block.from); fg.setAttribute('stroke-dashoffset', (C * (1 - Math.min(1, (now.until - Date.now()) / total))).toFixed(1)); }
+    }, 1000);
+  }
+  function resendChat() {
+    if (chat.pending || activeBlock()) return;
+    chat.block = null;
+    const id = 'r' + Date.now();
+    chat.pending = id; chat.pendingCat = chat.cat;
+    renderChat(); enterLast(1); toBottom(true);
+    const hist = chat.msgs.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, text: m.text }));
+    if (DEMO) { setTimeout(() => window.onClaudeReply(id, demoReply('')), 900); return; }
+    try { if (PER_CAT) A.chatCategory(id, chat.cat, JSON.stringify(hist)); else A.claudeChat(id, JSON.stringify(hist)); }
+    catch (e) { window.onClaudeReply(id, { ok: false, error: '보내지 못했어요' }); }
   }
   function updateSend() { sendBtn.disabled = input.disabled || !!chat.pending || !input.value.trim(); }
   function grow() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 132) + 'px'; }
@@ -976,7 +1061,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     requestAnimationFrame(() => toBottom(false));
   }
   function closeChat() {
-    chat.open = false; closePick(); input.blur();
+    chat.open = false; closePick(); input.blur(); clearInterval(chat.blockTimer);
     const c = $('#chat'); c.classList.remove('open'); c.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('chat-open');
     render();
@@ -1040,6 +1125,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       }
       msgs.push(m);
     } else if (res && res.error === 'nokey') state.status.aiEnabled = false;
+    else if (res && res.error === 'limit') { chat.block = { until: res.limitUntil, daily: !!res.daily, engine: res.engine || 'AI', from: Date.now() };
+      state.status.aiBlockedUntil = res.limitUntil; state.status.aiBlockedDaily = !!res.daily; }
     else msgs.push({ role: 'error', text: (res && res.error) || '답을 받지 못했어요' });
     saveHist(catId, msgs);
     if (!chat.open || catId !== chat.cat) return;
@@ -1051,8 +1138,10 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   // 미리보기용 가짜 답
   function demoReply(t) {
     const cur = chatCat();
-    if (/봉사|보수/.test(t)) return { ok: true, text: (cur.requirePaid ? '보수가 없는 활동도 알리도록 바꿨어요.' : '보수가 확인된 공지만 알리도록 바꿨어요.') + ' 다음 확인부터 적용돼요.',
-      applied: Object.assign({}, cur, { requirePaid: !cur.requirePaid, custom: true }) };
+    if (/한도/.test(t)) return { ok: false, error: 'limit', limitUntil: Date.now() + 25000, daily: false, engine: 'Gemini' };
+    if (/봉사|보수/.test(t)) { const req = payOf(cur) === 'required';
+      return { ok: true, text: (req ? '보수 조건을 없앴어요.' : '보수가 확인된 공지만 알리도록 바꿨어요.') + ' 받아 둔 공지도 새 기준으로 다시 볼게요.',
+        applied: Object.assign({}, cur, { pay: req ? 'any' : 'required', requirePaid: !req, custom: true }) }; }
     if (/같이 정해|찾을지/.test(t)) return { ok: true, text: '좋아요. 먼저 하나만 정할게요. 보수가 꼭 있어야 하나요?', choices: ['보수 있는 것만', '봉사도 포함', '상관없음'] };
     return { ok: true, text: '미리보기라 실제 AI와 연결돼 있지 않아요. 앱에서는 이렇게 말하면 AI가 기준을 정리해 바로 적용해요.' };
   }
@@ -1119,7 +1208,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     if (rn.mode === 'add') {
       let r;
       if (DEMO) {
-        const c = { id: 'c' + Date.now().toString(36), name, criteria: '‘' + name + '’에 해당하는 모집·안내 공지.', requirePaid: false, keywords: [name], builtin: false, custom: true };
+        const c = { id: 'c' + Date.now().toString(36), name, criteria: '‘' + name + '’에 해당하는 모집·안내 공지.', pay: 'any', requirePaid: false, keywords: [name], builtin: false, custom: true };
         state.status.categories = cats().concat([c]); r = { id: c.id };
       } else r = applyCats(A.addCategory(name));
       if (r.error) { toast(r.error, 'warn'); return; }

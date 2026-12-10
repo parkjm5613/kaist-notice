@@ -38,7 +38,7 @@ class MainActivity : Activity() {
     companion object {
         const val EXTRA_OPEN_ID = "open_id"
         private const val ASSET_UI = "file:///android_asset/app.html"
-        private const val REJUDGE_ON_CHANGE = 80
+        private const val REJUDGE_ON_CHANGE = Store.MAX_ALL
     }
 
     private lateinit var web: WebView
@@ -154,7 +154,7 @@ class MainActivity : Activity() {
         sb.append("batteryExempt=${batteryExempt()} notifAllowed=${Notifier.allowed(this)} interval=${Store.intervalMin(this)}min theme=${Store.themeMode(this)}\n")
         sb.append("ai=${ai?.label ?: "none"} prefer=${Store.aiPrefer(this)} geminiKey=${Secrets.has(this, Secrets.GEMINI_KEY)} claudeKey=${Secrets.has(this, Secrets.CLAUDE_KEY)} geminiModel=${st("geminiModel")}\n")
         sb.append("--- categories (${cats.size}) ---\n")
-        cats.forEach { sb.append("${it.id}: name=\"${it.name}\" requirePaid=${it.requirePaid} keywords=${it.keywords.size} default=${it.rulesDefault}\n") }
+        cats.forEach { sb.append("${it.id}: name=\"${it.name}\" pay=${it.pay} keywords=${it.keywords.size} default=${it.rulesDefault}\n") }
         sb.append("--- notices ---\n")
         sb.append("stored=${notices.size} notify=${notices.count { it.optBoolean("notify") }} review=${notices.count { it.optBoolean("review") }} ")
         sb.append("byAi=${notices.count { it.optString("by") == "ai" }} byRule=${notices.count { it.optString("by") == "rule" }}\n")
@@ -204,6 +204,8 @@ class MainActivity : Activity() {
             s.put("portalId", Secrets.get(ctx, Secrets.PORTAL_ID) ?: "")
             s.put("aiEnabled", Ai.provider(ctx) != null)
             s.put("aiEngine", Ai.provider(ctx)?.label ?: "")
+            s.put("aiBlockedUntil", Ai.blockedUntil(ctx))
+            s.put("aiBlockedDaily", Ai.blockedDaily(ctx))
             s.put("rejudging", Store.getStatus(ctx, "rejudging") == "1")
             s.put("loginBlocked", Store.getFlag(ctx, "loginBlocked"))
             s.put("batteryExempt", batteryExempt())

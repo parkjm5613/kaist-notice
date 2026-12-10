@@ -12,8 +12,8 @@ data class Category(
     val id: String,
     val name: String,
     val criteria: String,
-    /** true: 보수가 확인된 공지만 알림 / false: 무보수가 명시된 공지만 제외 */
-    val requirePaid: Boolean,
+    /** 보수 조건: PAY_REQUIRED(보수 확인된 것만) | PAY_NOT_UNPAID(무보수 명시만 제외) | PAY_ANY(조건 없음) */
+    val pay: String,
     val keywords: List<String>
 ) {
     val builtin: Boolean get() = id == WORK_ID || id == TEACH_ID
@@ -22,14 +22,15 @@ data class Category(
     val rulesDefault: Boolean
         get() {
             val d = defaultOf(id) ?: return false
-            return criteria == d.criteria && requirePaid == d.requirePaid && keywords == d.keywords
+            return criteria == d.criteria && pay == d.pay && keywords == d.keywords
         }
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
         .put("name", name)
         .put("criteria", criteria)
-        .put("requirePaid", requirePaid)
+        .put("pay", pay)
+        .put("requirePaid", pay == PAY_REQUIRED)
         .put("keywords", JSONArray(keywords))
         .put("builtin", builtin)
         .put("custom", !rulesDefault)
@@ -48,6 +49,16 @@ data class Category(
         /** 알림 탭의 분류 버튼에 깨지지 않고 들어가는 최대 글자 수 */
         const val NAME_MAX = 8
         const val MAX_COUNT = 12
+        const val PAY_REQUIRED = "required"
+        const val PAY_NOT_UNPAID = "not_unpaid"
+        const val PAY_ANY = "any"
+
+        fun cleanPay(v: String?): String? = when (v?.trim()?.lowercase()) {
+            PAY_REQUIRED, "paid" -> PAY_REQUIRED
+            PAY_NOT_UNPAID, "notunpaid", "not-unpaid" -> PAY_NOT_UNPAID
+            PAY_ANY, "none", "" -> if (v.isNullOrBlank()) null else PAY_ANY
+            else -> null
+        }
 
         fun cleanName(s: String): String {
             val t = s.replace(Regex("[\\p{Cntrl}]"), "").replace(Regex("\\s+"), " ").trim()
@@ -59,7 +70,7 @@ data class Category(
             id = WORK_ID,
             name = "교내 근로",
             criteria = "교내에서 돈을 버는 일자리·근로 모집 (근로장학생, 학생근로, 아르바이트, 사무·연구 보조 등). 장학금을 받는 쪽의 신청 안내는 제외.",
-            requirePaid = false,
+            pay = PAY_NOT_UNPAID,
             keywords = emptyList()
         )
         val TEACH = Category(
@@ -67,19 +78,19 @@ data class Category(
             name = "교육 활동",
             criteria = "캠프·멘토링·교육 프로그램·수업에서 사용자가 가르치거나 돕는 쪽으로 참여하는 역할 모집 " +
                 "(조교, 튜터, 멘토, 강사, 운영요원·스태프 등). 사용자가 배우는 쪽(멘티, 참가자, 수강생, 교육생)인 모집은 제외.",
-            requirePaid = true,
+            pay = PAY_REQUIRED,
             keywords = emptyList()
         )
         val DEFAULTS = listOf(WORK, TEACH)
 
         fun defaultOf(id: String): Category? = DEFAULTS.firstOrNull { it.id == id }
 
-        /** 새로 추가하는 분류: 이름을 키워드로 두고, 기준은 대화로 다듬는다 */
+        /** 새로 추가하는 분류: 보수 조건 없음, 이름을 키워드로 두고, 기준은 대화로 다듬는다 */
         fun newCustom(name: String): Category = Category(
             id = "c" + System.currentTimeMillis().toString(36),
             name = name,
             criteria = "‘$name’에 해당하는 모집·안내 공지.",
-            requirePaid = false,
+            pay = PAY_ANY,
             keywords = listOf(name)
         )
 
@@ -91,11 +102,14 @@ data class Category(
             val criteria = j.optString("criteria").trim().take(800)
             if (name.isEmpty() || criteria.isEmpty()) return null
             val base = fallback ?: defaultOf(id)
-            val paid = when {
-                j.has("requirePaid") -> j.optBoolean("requirePaid", base?.requirePaid ?: false)
-                j.has("require_paid") -> j.optBoolean("require_paid", base?.requirePaid ?: false)
-                else -> base?.requirePaid ?: false
-            }
+            val builtinId = id == WORK_ID || id == TEACH_ID
+            val pay = cleanPay(j.optString("pay", "").ifBlank { null })
+                ?: when {
+                    // 예전 저장값(참/거짓). 추가한 분류의 '거짓'은 원래 '조건 없음'을 뜻했으므로 그렇게 옮김
+                    j.has("requirePaid") -> if (j.optBoolean("requirePaid")) PAY_REQUIRED else if (builtinId) PAY_NOT_UNPAID else PAY_ANY
+                    j.has("require_paid") -> if (j.optBoolean("require_paid")) PAY_REQUIRED else PAY_NOT_UNPAID
+                    else -> base?.pay ?: PAY_ANY
+                }
             val arr = j.optJSONArray("keywords")
             val kws = mutableListOf<String>()
             if (arr != null) {
@@ -105,7 +119,7 @@ data class Category(
                     if (kws.size >= 20) break
                 }
             }
-            return Category(id, name, criteria, paid, kws)
+            return Category(id, name, criteria, pay, kws)
         }
     }
 }

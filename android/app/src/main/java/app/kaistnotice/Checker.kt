@@ -15,8 +15,8 @@ object Checker {
     private val mutex = Mutex()
     private const val NEW_WINDOW = 50        // 확인할 때 받는 최근 공지 수
     private const val FIRST_RUN_NEW = 10     // 첫 실행에서 '새 공지'로 칠 개수
-    /** 과거 공지를 최대 몇 개까지 채울지 */
-    private const val BACKFILL_TARGET = 200
+    /** 과거 공지를 최대 몇 개까지 채울지 (전체 공지 보관 개수와 같음) */
+    private const val BACKFILL_TARGET = Store.MAX_ALL
     /** 한 번 확인할 때 과거 공지를 최대 몇 개 처리할지 (AI 무료 한도·작업 시간 고려) */
     private const val BACKFILL_PER_RUN = 30
 

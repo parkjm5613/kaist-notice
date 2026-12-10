@@ -10,7 +10,10 @@ import java.util.Locale
 
 /** 공지·상태·진단 기록 저장 (앱 전용 저장소) */
 object Store {
-    private const val MAX_NOTICES = 400
+    /** 전체 공지: 가장 최근 100개만 */
+    const val MAX_ALL = 100
+    /** 알림 탭: 분류마다 가장 최근 10개만 (전체 100개에서 밀려나도 이 10개는 남김) */
+    const val PER_CATEGORY = 10
     private const val MAX_KNOWN = 5000
     private const val MAX_DIAG = 60_000
 
@@ -34,12 +37,14 @@ object Store {
     }
 
     private fun saveNotices(ctx: Context, list: List<JSONObject>) {
-        // 알림 대상은 오래 보관, 나머지는 최근 것만
+        // 최근 100개 + 분류마다 알림 대상(확인 필요 포함) 최근 10개. 새 공지가 들어오면 가장 오래된 것부터 밀려남
         val sorted = list.sortedByDescending { it.optLong("id") }
-        val keep = sorted.filter { it.optBoolean("notify") } +
-            sorted.filter { !it.optBoolean("notify") }.take(MAX_NOTICES)
+        val keepIds = sorted.take(MAX_ALL).map { it.optLong("id") }.toMutableSet()
+        sorted.filter { it.optBoolean("notify") || it.optBoolean("review") }
+            .groupBy { it.optString("category") }
+            .values.forEach { g -> g.take(PER_CATEGORY).forEach { keepIds.add(it.optLong("id")) } }
         val arr = JSONArray()
-        keep.sortedByDescending { it.optLong("id") }.forEach { arr.put(it) }
+        sorted.filter { it.optLong("id") in keepIds }.forEach { arr.put(it) }
         val tmp = File(ctx.filesDir, "notices.json.tmp")
         tmp.writeText(arr.toString())
         tmp.renameTo(noticeFile(ctx))

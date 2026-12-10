@@ -15,8 +15,25 @@ object Ai {
 
     class Msg(val role: String, val text: String)   // role: user | assistant
 
-    /** code: HTTP 상태 (네트워크 오류는 0) */
-    class AiException(val code: Int, message: String) : RuntimeException(message)
+    /** code: HTTP 상태 (네트워크 오류는 0). 한도에 걸리면 until(언제 풀리는지, epoch ms)과 daily(하루 한도인지) */
+    class AiException(val code: Int, message: String, val until: Long = 0L, val daily: Boolean = false) : RuntimeException(message)
+
+    /** 한도에 걸린 동안은 AI를 부르지 않음 (공지 판단은 키워드로, 대화는 남은 시간 안내) */
+    fun blockedUntil(ctx: Context): Long = Store.getLong(ctx, "aiBlockedUntil").takeIf { it > System.currentTimeMillis() } ?: 0L
+    fun blockedDaily(ctx: Context): Boolean = Store.getFlag(ctx, "aiBlockedDaily")
+
+    private fun block(ctx: Context, e: AiException) {
+        if (e.until <= 0L) return
+        Store.setLong(ctx, "aiBlockedUntil", e.until)
+        Store.setFlag(ctx, "aiBlockedDaily", e.daily)
+        Store.diag(ctx, "ai: rate limited (${if (e.daily) "daily quota" else "short-term"}) until ${java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(e.until))}")
+    }
+
+    /** 하루 한도는 미국 태평양 시간 자정에 초기화 */
+    private fun nextPacificMidnight(): Long {
+        val la = java.time.ZoneId.of("America/Los_Angeles")
+        return java.time.LocalDate.now(la).plusDays(1).atStartOfDay(la).toInstant().toEpochMilli()
+    }
 
     /** 키가 하나면 그것, 둘 다 있으면 계정 설정에서 고른 쪽 (기본 Gemini) */
     fun provider(ctx: Context): Provider? {
@@ -32,14 +49,23 @@ object Ai {
 
     /** 시스템 지시 + 대화로 답 한 개를 받음. json=true면 JSON 하나만 달라고 요청 */
     fun complete(ctx: Context, system: String, msgs: List<Msg>, maxTokens: Int, json: Boolean, claudeModel: String): String {
-        return when (provider(ctx)) {
-            Provider.CLAUDE -> claude(Secrets.get(ctx, Secrets.CLAUDE_KEY)!!, claudeModel, system, msgs, maxTokens)
-            Provider.GEMINI -> gemini(ctx, Secrets.get(ctx, Secrets.GEMINI_KEY)!!, system, msgs, json)
-            null -> throw AiException(-1, "no key")
+        val until = blockedUntil(ctx)
+        if (until > 0L) throw AiException(429, "rate limited (cached)", until, blockedDaily(ctx))
+        try {
+            return when (provider(ctx)) {
+                Provider.CLAUDE -> claude(Secrets.get(ctx, Secrets.CLAUDE_KEY)!!, claudeModel, system, msgs, maxTokens)
+                Provider.GEMINI -> gemini(ctx, Secrets.get(ctx, Secrets.GEMINI_KEY)!!, system, msgs, json)
+                null -> throw AiException(-1, "no key")
+            }
+        } catch (e: AiException) {
+            if (e.code == 429) block(ctx, e)
+            throw e
         }
     }
 
-    private fun post(url: String, headers: Map<String, String>, body: JSONObject, timeoutMs: Int): Pair<Int, String> {
+    private class Resp(val code: Int, val text: String, val retryAfter: String?)
+
+    private fun post(url: String, headers: Map<String, String>, body: JSONObject, timeoutMs: Int): Resp {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"
@@ -51,7 +77,7 @@ object Ai {
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = conn.responseCode
             val text = (if (code >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.use { it.readText() } ?: ""
-            return code to text
+            return Resp(code, text, conn.getHeaderField("retry-after"))
         } catch (e: java.io.IOException) {
             throw AiException(0, "network: ${e.message}")
         } finally {
@@ -64,8 +90,13 @@ object Ai {
         val arr = JSONArray()
         msgs.forEach { arr.put(JSONObject().put("role", it.role).put("content", it.text)) }
         val req = JSONObject().put("model", model).put("max_tokens", maxTokens).put("system", system).put("messages", arr)
-        val (code, text) = post("https://api.anthropic.com/v1/messages",
+        val r = post("https://api.anthropic.com/v1/messages",
             mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01"), req, 90_000)
+        val code = r.code; val text = r.text
+        if (code == 429) {
+            val sec = r.retryAfter?.trim()?.toDoubleOrNull()?.toLong() ?: 60L
+            throw AiException(429, "Claude HTTP 429: ${text.take(200)}", System.currentTimeMillis() + sec * 1000)
+        }
         if (code >= 400) throw AiException(code, "Claude HTTP $code: ${text.take(200)}")
         val content = JSONObject(text).getJSONArray("content")
         val out = StringBuilder()
@@ -126,12 +157,16 @@ object Ai {
                 if (wait > 0) Thread.sleep(wait)
                 lastCallAt = System.currentTimeMillis()
             }
-            val (code, text) = post("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+            val r = post("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
                 mapOf("x-goog-api-key" to key), req, 120_000)
+            val code = r.code; val text = r.text
             if ((code == 500 || code == 503) && !retried) { retried = true; Thread.sleep(2_500); continue }
-            if (code == 429 && !retried) {
+            if (code == 429) {
                 val delay = retryDelaySec(text)
-                if (delay in 1..45) { retried = true; Thread.sleep(delay * 1000L + 500); continue }
+                val daily = isDailyQuota(text)
+                if (!daily && delay in 1..20 && !retried) { retried = true; Thread.sleep(delay * 1000L + 500); continue }
+                val until = if (daily) nextPacificMidnight() else System.currentTimeMillis() + (if (delay > 0) delay else 60) * 1000L
+                throw AiException(429, "Gemini HTTP 429 ($model): ${text.take(300)}", until, daily)
             }
             if (code >= 400) throw AiException(code, "Gemini HTTP $code ($model): ${text.take(300)}")
             val root = JSONObject(text)
@@ -150,6 +185,9 @@ object Ai {
             return out.toString()
         }
     }
+
+    /** 429 응답이 '하루 한도'인지 (QuotaFailure의 quotaId에 PerDay) */
+    private fun isDailyQuota(body: String): Boolean = Regex("PerDay", RegexOption.IGNORE_CASE).containsMatchIn(body)
 
     /** 429 응답의 RetryInfo.retryDelay ("17s") → 초 */
     private fun retryDelaySec(body: String): Int {

@@ -15,7 +15,11 @@ object ClaudeChat {
     private val CHOICES = Regex("<choices>([\\s\\S]*?)</choices>")
 
     private fun system(cur: Category, others: List<Category>): String {
-        val paidLine = if (cur.requirePaid) "보수가 확인된 공지만 알림" else "무보수가 명시된 공지만 빼고 알림"
+        val paidLine = when (cur.pay) {
+            Category.PAY_REQUIRED -> "required (보수가 확인된 공지만 알림)"
+            Category.PAY_NOT_UNPAID -> "not_unpaid (무보수가 명시된 공지만 빼고 알림)"
+            else -> "any (보수 조건 없음)"
+        }
         val kwLine = when {
             cur.keywords.isNotEmpty() -> cur.keywords.joinToString(", ")
             cur.id == Category.WORK_ID -> "(기본) 근로장학, 학생근로, 아르바이트, 사무·연구 보조 등"
@@ -40,9 +44,9 @@ object ClaudeChat {
   확인할 만한 것: 보수가 꼭 있어야 하는지, 학부생·1학년도 지원 가능해야 하는지, 교내만인지 교외도 포함인지, 대상(누구를 돕는/가르치는지), 기간·시간 조건, 빼고 싶은 공지 종류.
 - 질문은 한 번에 1~2개만, 짧게 한다. 답하기 쉽게 고를 만한 답을 2~4개 붙인다: 답변 끝에 <choices>["보기1","보기2"]</choices> 형식으로. 사용자는 보기를 눌러 답하거나 직접 쓴다.
 - 충분히 분명해지면 이해한 기준을 한 줄로 요약하고, 답변 끝에 이 분류의 새 설정 전체를 아래 형식으로 한 번만 붙인다. 이 태그가 있으면 앱이 즉시 적용한다.
-<config>{"criteria":"판단 기준","require_paid":true,"keywords":["키워드"]}</config>
+<config>{"criteria":"판단 기준","pay":"any","keywords":["키워드"]}</config>
 - criteria: 공지를 분류하는 AI가 읽을 구체적인 설명. 무엇을 포함하고 무엇을 제외하는지 적는다. 300자 이내.
-- require_paid: true면 보수가 확인된 것만, false면 무보수가 명시된 것만 제외.
+- pay: "required"면 보수가 확인된 것만, "not_unpaid"면 무보수가 명시된 것만 제외, "any"면 보수 조건 없음. 사용자가 보수에 대해 말하지 않았으면 현재 값을 그대로 둔다.
 - keywords: 이 분류의 공지 제목·본문에 나올 구체적인 단어 5~15개. 흔한 단어(안내, 공지, 학생, 신청, 모집 등)는 넣지 않는다. 기존 키워드 중 여전히 필요한 것도 넣는다.
 - 이름을 바꿔 달라고 하면 config 없이, '알림' 탭에서 분류 이름을 꾹 누르면 바꿀 수 있다고 짧게 안내한다.
 - 확인 주기, 계정 같은 다른 설정은 여기서 바꿀 수 없다고 짧게 답한다.
@@ -78,6 +82,11 @@ object ClaudeChat {
                 maxTokens = 800, json = false, claudeModel = MODEL)
         } catch (e: Ai.AiException) {
             Store.diag(ctx, "chat: ${e.message?.take(200)}")
+            if (e.code == 429 && e.until > 0L) {
+                // 한도: 화면에서 남은 시간을 보여 주도록 풀리는 시각을 같이 보냄
+                return fail("limit").put("limitUntil", e.until).put("daily", e.daily)
+                    .put("engine", Ai.provider(ctx)?.label ?: "")
+            }
             return fail(when (e.code) {
                 0 -> "인터넷 연결을 확인해 주세요"
                 400 -> if (e.message?.contains("API_KEY", true) == true) "API 키가 올바르지 않아요" else "요청이 거절됐어요"
@@ -102,7 +111,7 @@ object ClaudeChat {
             if (next != null) {
                 Store.putCategory(ctx, next)
                 applied = (Store.category(ctx, cur.id) ?: next).toJson()
-                Store.diag(ctx, "chat: category ${cur.id} rules updated (keywords=${next.keywords.size}, requirePaid=${next.requirePaid})")
+                Store.diag(ctx, "chat: category ${cur.id} rules updated (keywords=${next.keywords.size}, pay=${next.pay})")
             }
             text = text.replace(CONFIG, "")
         }
