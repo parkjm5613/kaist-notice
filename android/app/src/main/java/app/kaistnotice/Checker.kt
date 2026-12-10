@@ -14,6 +14,10 @@ private fun JSONObject.str(k: String): String = if (isNull(k)) "" else optString
 object Checker {
     private val mutex = Mutex()
     private const val MAX_PAGES = 5
+    /** 과거 공지를 목록 몇 쪽 깊이까지 채울지 */
+    private const val BACKFILL_DEPTH = 15
+    /** 한 번 확인할 때 과거 공지를 최대 몇 개 처리할지 (AI 무료 한도·작업 시간 고려) */
+    private const val BACKFILL_PER_RUN = 30
 
     suspend fun run(ctx: Context, trigger: String): String = mutex.withLock {
         val app = ctx.applicationContext
@@ -151,46 +155,91 @@ object Checker {
         val processed = mutableListOf<JSONObject>()
         var hits = 0
         for ((id, row) in newRows.entries.reversed()) { // 오래된 것부터
-            var d: JSONObject? = null
-            try {
-                d = Portal.detail(ctx, id)
-            } catch (e: SessionExpired) {
-                throw e
-            } catch (e: Exception) {
-                Store.diag(ctx, "check: detail fetch failed id=$id: ${e.message}")
-            }
-            if (d == null) continue
-            val title = d.str("pstTtl").ifBlank { row.str("pstTtl") }
-            val html = d.str("pstCn")
-            val text = Portal.htmlToText(html)
-            val board = d.optJSONObject("board")?.str("boardNm")?.ifBlank { null } ?: row.str("boardNm")
-            val boardNo = d.optLong("boardNo", row.optLong("boardNo"))
-            val dept = d.str("pstWrtrDeptNm").ifBlank { row.str("pstWrtrDeptNm") }
-            val j = Classifier.classify(ctx, board, dept, title, text)
-
-            val n = JSONObject()
-                .put("id", id).put("boardNo", boardNo).put("board", board)
-                .put("title", title).put("dept", dept)
-                .put("writer", d.str("pstWrtrNm").ifBlank { row.str("pstWrtrNm") })
-                .put("date", d.str("regDt").ifBlank { row.str("regDt") })
-                .put("attachments", d.optInt("atchFileCnt", row.optInt("atchFileCnt", 0)))
-                .put("html", html)
-                .put("url", Portal.viewUrl(boardNo, id))
-                .put("category", j.category)
-                .put("paid", j.paid ?: JSONObject.NULL)
-                .put("undergradOk", j.undergradOk)
-                .put("role", j.role).put("pay", j.pay).put("deadline", j.deadline)
-                .put("reason", j.reason).put("by", j.by)
-                .put("engine", j.engine).put("review", j.review)
-                .put("notify", j.notify)
-                .put("read", false)
-                .put("fetchedAt", Store.now())
+            val n = buildNotice(ctx, id, row, past = false) ?: continue
             processed.add(n)
-            if (j.notify) { hits++; Notifier.notice(ctx, n) }
+            if (n.optBoolean("notify")) { hits++; Notifier.notice(ctx, n) }
         }
         Store.addNotices(ctx, processed)
         Store.addKnown(ctx, newRows.keys)
         if (processed.isNotEmpty()) Store.diag(ctx, "check: new=${processed.size} notify=$hits review=${processed.count { it.optBoolean("review") }}")
+        // 새 공지를 다 본 뒤, 남는 시간에 과거 공지도 조금씩 채움 (알림은 보내지 않음)
+        try { backfill(ctx) } catch (e: SessionExpired) {
+            Store.diag(ctx, "backfill: session expired, will continue next check")
+        } catch (e: Exception) {
+            Store.diag(ctx, "backfill: ${e.javaClass.simpleName}: ${e.message}")
+        }
         return "새 공지 ${processed.size}개 · 알림 ${hits}개"
+    }
+
+    /** 목록 한 줄 → 본문을 받아 판단까지 한 공지. 삭제됐거나 본문을 못 받으면 null */
+    private fun buildNotice(ctx: Context, id: Long, row: JSONObject, past: Boolean): JSONObject? {
+        val d = try {
+            Portal.detail(ctx, id)
+        } catch (e: SessionExpired) {
+            throw e
+        } catch (e: Exception) {
+            Store.diag(ctx, "check: detail fetch failed id=$id: ${e.message}")
+            null
+        } ?: return null
+        val title = d.str("pstTtl").ifBlank { row.str("pstTtl") }
+        val html = d.str("pstCn")
+        val text = Portal.htmlToText(html)
+        val board = d.optJSONObject("board")?.str("boardNm")?.ifBlank { null } ?: row.str("boardNm")
+        val boardNo = d.optLong("boardNo", row.optLong("boardNo"))
+        val dept = d.str("pstWrtrDeptNm").ifBlank { row.str("pstWrtrDeptNm") }
+        val j = Classifier.classify(ctx, board, dept, title, text)
+        return JSONObject()
+            .put("id", id).put("boardNo", boardNo).put("board", board)
+            .put("title", title).put("dept", dept)
+            .put("writer", d.str("pstWrtrNm").ifBlank { row.str("pstWrtrNm") })
+            .put("date", d.str("regDt").ifBlank { row.str("regDt") })
+            .put("attachments", d.optInt("atchFileCnt", row.optInt("atchFileCnt", 0)))
+            .put("html", html)
+            .put("url", Portal.viewUrl(boardNo, id))
+            .put("category", j.category)
+            .put("paid", j.paid ?: JSONObject.NULL)
+            .put("undergradOk", j.undergradOk)
+            .put("role", j.role).put("pay", j.pay).put("deadline", j.deadline)
+            .put("reason", j.reason).put("by", j.by)
+            .put("engine", j.engine).put("review", j.review)
+            .put("notify", j.notify)
+            .put("read", past)                 // 과거 공지는 읽은 것으로 (새 공지 점·배지에 안 섞이게)
+            .put("past", past)
+            .put("fetchedAt", Store.now())
+    }
+
+    /**
+     * 과거 공지 채우기: 목록을 1쪽부터 BACKFILL_DEPTH쪽까지 내려가며 아직 없는 공지를 받아 판단.
+     * 한 번에 BACKFILL_PER_RUN개까지만 하고, 어디까지 했는지 기억했다가 다음 확인 때 이어서 함.
+     */
+    private fun backfill(ctx: Context) {
+        var page = Store.getLong(ctx, "backfillPage").toInt().coerceAtLeast(1)
+        if (page > BACKFILL_DEPTH) return
+        val known = Store.knownIds(ctx)
+        val todo = LinkedHashMap<Long, JSONObject>()
+        while (page <= BACKFILL_DEPTH && todo.size < BACKFILL_PER_RUN) {
+            val rows = Portal.listPage(ctx, page)
+            if (rows.isEmpty()) { page = BACKFILL_DEPTH + 1; break }
+            var pageDone = true
+            for (r in rows) {
+                val id = r.optLong("pstNo")
+                if (id == 0L || r.str("delYn") == "Y" || id in known || todo.containsKey(id)) continue
+                if (todo.size >= BACKFILL_PER_RUN) { pageDone = false; break }
+                todo[id] = r
+            }
+            if (pageDone) page++ else break
+        }
+        Store.setLong(ctx, "backfillPage", page.toLong())
+        if (todo.isEmpty()) return
+        val done = mutableListOf<JSONObject>()
+        val tried = mutableListOf<Long>()
+        for ((id, row) in todo) {
+            tried.add(id)
+            buildNotice(ctx, id, row, past = true)?.let { done.add(it) }
+        }
+        Store.addNotices(ctx, done)
+        Store.addKnown(ctx, tried)
+        Store.diag(ctx, "backfill: up to page ${page.coerceAtMost(BACKFILL_DEPTH)}/$BACKFILL_DEPTH added=${done.size} " +
+            "notify=${done.count { it.optBoolean("notify") }} review=${done.count { it.optBoolean("review") }}")
     }
 }
