@@ -13,12 +13,12 @@ object Store {
     private const val MAX_KNOWN = 40_000
     private const val MAX_DIAG = 60_000
     private const val DAY_MS = 86_400_000L
-    /** 검색 범위 선택지 (일). 항목: 일주일~1년 / 전체 공지: 하루~한 달 */
-    val RANGE_CHOICES = listOf(7, 30, 90, 180, 365)
+    /** 검색 범위 선택지 (일). 항목·전체 공지 모두 하루~한 달 */
+    val RANGE_CHOICES = listOf(1, 3, 7, 30)
     val RANGE_CHOICES_ALL = listOf(1, 3, 7, 30)
     fun rangeChoices(scope: String) = if (scope == "all") RANGE_CHOICES_ALL else RANGE_CHOICES
     const val DEFAULT_ALL_RANGE = 7
-    const val DEFAULT_CATEGORY_RANGE = 30
+    const val DEFAULT_CATEGORY_RANGE = 3      // 항목을 새로 만들면 3일
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("state", Context.MODE_PRIVATE)
     private fun noticeFile(ctx: Context) = File(ctx.filesDir, "notices.json")
@@ -59,10 +59,57 @@ object Store {
     }
     /** 전체 공지에 보이는지 */
     fun inAll(ctx: Context, n: JSONObject, now: Long = System.currentTimeMillis()) = within(n, rangeDays(ctx, "all"), now)
-    /** 알림 탭(항목)에 보이는지: AI가 알림 대상으로 판단했고 그 항목의 기간 안 */
+    /**
+     * 알림 탭(항목)에 보이는지: AI가 알림 대상으로 판단했고, 항목이 있고, 초기화하지 않은 공지.
+     * 항목의 알림 공지는 기간이 지나도 없어지지 않음 (검색 범위는 처음 찾을 때만 씀)
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun inMatch(ctx: Context, n: JSONObject, now: Long = System.currentTimeMillis()): Boolean =
-        n.optBoolean("notify") && n.optString("category") in categoryIds(ctx) &&
-            within(n, rangeDays(ctx, n.optString("category")), now)
+        n.optBoolean("notify") && !n.optBoolean("dismissed") && n.optString("category") in categoryIds(ctx)
+
+    // ---------- 항목 초기화 (알림 공지 비우기, 하루 동안 되돌리기) ----------
+    private const val RESTORE_MS = 86_400_000L
+    private fun resetRecord(ctx: Context, catId: String): JSONObject? {
+        val raw = prefs(ctx).getString("reset_$catId", null) ?: return null
+        val j = try { JSONObject(raw) } catch (e: Exception) { return null }
+        return j.takeIf { it.optLong("until") > System.currentTimeMillis() }
+    }
+    /** 되돌릴 수 있는 마감 시각 (없으면 0) */
+    fun resetUntil(ctx: Context, catId: String): Long = resetRecord(ctx, catId)?.optLong("until") ?: 0L
+    /** {항목 id: 되돌릴 수 있는 마감 시각} */
+    fun activeResets(ctx: Context): JSONObject {
+        val o = JSONObject()
+        categories(ctx).forEach { c -> resetUntil(ctx, c.id).takeIf { it > 0 }?.let { o.put(c.id, it) } }
+        return o
+    }
+    /** 항목의 알림 공지를 모두 비움 (하루 동안은 되돌릴 수 있게 기억). 비운 개수 */
+    fun resetCategoryNotices(ctx: Context, catId: String): Int { return synchronized(lock) {
+        val now = System.currentTimeMillis()
+        val ids = JSONArray()
+        resetRecord(ctx, catId)?.optJSONArray("ids")?.let { for (i in 0 until it.length()) ids.put(it.optLong(i)) }  // 하루 안에 또 비우면 합침
+        val list = loadNotices(ctx)
+        var n = 0
+        for (x in list) {
+            if (x.optString("category") != catId || !x.optBoolean("notify") || x.optBoolean("dismissed")) continue
+            x.put("dismissed", true); ids.put(x.optLong("id")); n++
+        }
+        prefs(ctx).edit().putString("reset_$catId", JSONObject().put("until", now + RESTORE_MS).put("ids", ids).toString()).apply()
+        saveNotices(ctx, list)
+        n
+    } }
+    /** 하루 안이면 초기화를 되돌림. 되돌린 개수 */
+    fun restoreCategoryNotices(ctx: Context, catId: String): Int { return synchronized(lock) {
+        val rec = resetRecord(ctx, catId) ?: return 0
+        val ids = HashSet<Long>()
+        rec.optJSONArray("ids")?.let { for (i in 0 until it.length()) ids.add(it.optLong(i)) }
+        val list = loadNotices(ctx)
+        var n = 0
+        for (x in list) if (x.optLong("id") in ids && x.optBoolean("dismissed")) { x.remove("dismissed"); n++ }
+        saveNotices(ctx, list)
+        prefs(ctx).edit().remove("reset_$catId").apply()
+        n
+    } }
+    fun clearResetRecord(ctx: Context, catId: String) = prefs(ctx).edit().remove("reset_$catId").apply()
 
     /** 지금 있는 분류 id (삭제한 분류의 공지는 알림 탭에서 빠짐). 저장값이 같으면 다시 읽지 않음 */
     @Volatile private var catCache: Pair<String?, Set<String>> = Pair("\u0000", emptySet())
@@ -116,9 +163,12 @@ object Store {
                 if (html.isNotEmpty()) bodyFile(ctx, id).writeText(html)
                 n.remove("html")
             }
-            if (!within(n, maxDays, now)) return@forEach
+            // 항목의 알림 공지는 영원히 보관. 초기화한 공지는 되돌릴 수 있는 하루 동안만 더 보관
+            val forever = inMatch(ctx, n, now) ||
+                (n.optBoolean("dismissed") && resetUntil(ctx, n.optString("category")) > 0)
+            if (!forever && !within(n, maxDays, now)) return@forEach
             arr.put(n)
-            if (inAll(ctx, n, now) || inMatch(ctx, n, now)) keepBody.add(id)
+            if (forever || inAll(ctx, n, now)) keepBody.add(id)
         }
         val tmp = File(ctx.filesDir, "notices.json.tmp")
         tmp.writeText(arr.toString())

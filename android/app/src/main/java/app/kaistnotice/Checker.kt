@@ -61,6 +61,7 @@ object Checker {
                 // 분류 검색 범위 밖(전체 공지에만 보이는 공지)은 판단하지 않음
                 if (Store.noticeMs(n).let { it in 1 until aiCut }) continue
                 if (onlyUnjudged && n.optString("by") != "list") continue     // 범위를 넓혔을 때: 목록만 받아 둔 공지만
+                if (n.optBoolean("dismissed")) continue                           // 초기화한 공지는 다시 보지 않음
                 n.put("aiPending", true).put("rejudged", true).put("review", false)
             }
             Store.addNotices(app, list)

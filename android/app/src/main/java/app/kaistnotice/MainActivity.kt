@@ -265,6 +265,7 @@ class MainActivity : Activity() {
             s.put("aiEnabled", Ai.provider(ctx) != null)
             s.put("aiEngine", Ai.provider(ctx)?.label ?: "")
             s.put("aiBlockedUntil", Ai.blockedUntil(ctx))
+            s.put("resets", Store.activeResets(ctx))
             s.put("aiBlockedDaily", Ai.blockedDaily(ctx))
             s.put("rejudging", Store.getStatus(ctx, "rejudging") == "1")
             s.put("loginBlocked", Store.getFlag(ctx, "loginBlocked"))
@@ -342,6 +343,22 @@ class MainActivity : Activity() {
             return categoriesJson(JSONObject().put("id", c.id))
         }
 
+        /** 항목의 알림 공지를 비움 → {count, until(되돌릴 수 있는 마감)} */
+        @JavascriptInterface
+        fun resetCategoryNotices(id: String): String {
+            val n = Store.resetCategoryNotices(ctx, id)
+            Store.diag(ctx, "category reset: $id ($n notices, undo for 24h)")
+            return JSONObject().put("count", n).put("until", Store.resetUntil(ctx, id)).toString()
+        }
+
+        /** 하루 안이면 초기화를 되돌림 → {count} */
+        @JavascriptInterface
+        fun restoreCategoryNotices(id: String): String {
+            val n = Store.restoreCategoryNotices(ctx, id)
+            Store.diag(ctx, "category restore: $id ($n notices)")
+            return JSONObject().put("count", n).toString()
+        }
+
         @JavascriptInterface
         fun renameCategory(id: String, name: String): String {
             val n = Category.cleanName(name)
@@ -353,6 +370,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun deleteCategory(id: String): String {
             Store.removeCategory(ctx, id)
+            Store.clearResetRecord(ctx, id)
             Store.diag(ctx, "category deleted: $id")
             Thread { Store.prune(ctx) }.start()      // 범위가 좁아졌을 수 있음
             return categoriesJson()

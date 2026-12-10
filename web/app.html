@@ -96,6 +96,12 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
     touch-action: pan-x; /* 옆으로 넘기는 동안 위아래 스크롤·당겨서 새로고침 잠금 */ }
   .seg::-webkit-scrollbar { display: none; }
+  /* 항목을 골랐을 때 목록 위 도구 (개수 · 되돌리기 · 초기화) */
+  .ltools { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px 0 6px; font-size: 13px; color: var(--faint); font-weight: 600; }
+  .lbtns { display: flex; gap: 2px; }
+  .tbtn { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--sub); transition: background-color .2s ease, transform .2s ease; }
+  .tbtn:active { background: var(--soft); transform: scale(.94); }
+  .tbtn svg { width: 19px; height: 19px; }
   .seg .pill { top: 4px; bottom: 4px; border-radius: 10px; background: var(--seg-on); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
   .seg button { position: relative; z-index: 1; flex: 1 0 auto; padding: 9px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .25s ease; }
   .seg button.on { color: var(--ink); }
@@ -464,7 +470,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       { id: 9002, category: 'none', notify: false, read: true, title: '신입생 멘토링 프로그램 멘티 모집', dept: '학생상담센터', board: '행사공지', date: '2026.12.08 09:00:00', reason: '멘티(교육을 받는 쪽) 모집이라 제외', by: 'ai', paid: null, attachments: 0, html: '<p>신입생 멘티를 모집합니다.</p>' },
       { id: 9001, category: 'none', notify: false, read: true, title: '학술정보관 동계 운영시간 변경 안내', dept: '학술정보팀', board: '일반공지', date: '2026.12.07 14:22:00', reason: '항목에 해당하지 않음', by: 'ai', engine: 'Gemini', paid: null, attachments: 0, html: '<p>동계 운영시간이 변경됩니다.</p>' }
     ],
-    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, aiEngine: 'Gemini', interval: 15, versionCode: 0, versionName: 'preview', ranges: { all: 7, categories: { c1: 30, c2: 30 } }, portalId: 'sample', theme: 'system', categories: clone(DEMO_CATS), aiPrefer: 'gemini' }
+    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, aiEngine: 'Gemini', interval: 15, versionCode: 0, versionName: 'preview', ranges: { all: 7, categories: { c1: 3, c2: 3 } }, portalId: 'sample', theme: 'system', categories: clone(DEMO_CATS), aiPrefer: 'gemini' }
   };
 
 
@@ -668,7 +674,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   }
 
   // 알림 탭: 분류 검색 범위 안의 알림 대상·확인 필요 / 전체 공지: 전체 공지 검색 범위 안 (범위 판단은 앱이 함)
-  const inMatch = n => n.inMatch !== undefined ? n.inMatch : !!n.notify;
+  const inMatch = n => n.inMatch !== undefined ? n.inMatch : (!!n.notify && !n.dismissed);
   const inAll = n => n.inAll !== undefined ? n.inAll : true;
   // 지운 항목의 공지는 알림 탭에서 뺌
   const matchList = () => state.notices.filter(n => inMatch(n) && catById(n.category));
@@ -691,10 +697,26 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   // 공지가 많으면 60개씩 나눠 그림 (아래로 내리면 이어서)
   const CHUNK = 60;
   let more = { list: [], shown: 0 }, moreObs = null;
+  const RESET_OK = DEMO || (!!A && typeof A.resetCategoryNotices === 'function');
+  const ICON_TRASH = '<svg class="i" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2h9.2L17.5 7M10.2 10.8v5M13.8 10.8v5"/></svg>';
+  const ICON_UNDO = '<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5a7 7 0 1 0 2.2-5.1L5 9.4"/><path d="M5 5v4.4h4.4"/></svg>';
+  const resetUntil = id => { const t = (state.status.resets || {})[id] || 0; return t > Date.now() ? t : 0; };
+  // 항목 하나를 고르면: 공지 개수 · (하루 동안) 되돌리기 · 초기화
+  function toolsHtml(count) {
+    if (state.tab !== 'match' || state.filter === 'all' || !catById(state.filter) || !RESET_OK) return '';
+    const undo = resetUntil(state.filter);
+    if (!count && !undo) return '';
+    return '<div class="ltools"><span>알림 공지 ' + count + '개</span><span class="lbtns">' +
+      (undo ? '<button class="tbtn" data-act="restoreCat" aria-label="초기화 되돌리기" title="초기화 되돌리기">' + ICON_UNDO + '</button>' : '') +
+      (count ? '<button class="tbtn" data-act="resetCat" aria-label="이 항목 초기화" title="초기화">' + ICON_TRASH + '</button>' : '') +
+      '</span></div>';
+  }
   function listHtml() {
     const list = filtered();
     more = { list, shown: Math.min(CHUNK, list.length) };
-    if (list.length) return list.slice(0, more.shown).map(cardHtml).join('') + (more.shown < list.length ? '<div id="moreMark" style="height:1px"></div>' : '');
+    const tools = toolsHtml(list.length);
+    if (list.length) return tools + list.slice(0, more.shown).map(cardHtml).join('') + (more.shown < list.length ? '<div id="moreMark" style="height:1px"></div>' : '');
+    if (tools) return tools + '<div class="empty">' + ICON.bell + '<div>초기화했어요.<br>하루 동안은 ↺를 눌러 되돌릴 수 있어요.</div></div>';
     if (state.tab === 'match' && !cats().length)
       return '<div class="empty">' + ICON.bell + '<div>아직 만든 항목이 없어요.<br>‘+’를 눌러 알림 받을 항목을 만들어 보세요.</div></div>';
     return state.tab === 'match'
@@ -733,6 +755,29 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     const seg = $('#main .seg');
     if (seg) { seg.scrollLeft = keep; placePill(seg, false); }
     watchMore();
+  }
+
+  // 항목 초기화 / 되돌리기 (초기화는 하루 동안 되돌릴 수 있음)
+  function resetCat(id, undo) {
+    if (!catById(id)) return;
+    const name = catName(id);
+    let count = 0;
+    if (DEMO) {
+      const st = state.status; st.resets = st.resets || {};
+      if (undo) { demo.notices.forEach(n => { if (n.category === id && n.dismissed) { delete n.dismissed; count++; } }); delete st.resets[id]; }
+      else { demo.notices.forEach(n => { if (n.category === id && n.notify && !n.dismissed) { n.dismissed = true; count++; } }); st.resets[id] = Date.now() + 864e5; }
+    } else {
+      try { count = JSON.parse(undo ? A.restoreCategoryNotices(id) : A.resetCategoryNotices(id)).count || 0; } catch (e) { toast('하지 못했어요', 'warn'); return; }
+      state.status = api.status(); api._nv = null;
+    }
+    state.notices = api.notices();
+    const list = $('#list');
+    leave(list).then(() => {
+      list.getAnimations().forEach(x => x.cancel());
+      renderList();
+      enter($('#list').children, { dy: 3, step: 10, dur: 220 });
+    });
+    toast(undo ? '공지 ' + count + '개를 되돌렸어요' : '초기화했어요 · 하루 동안 되돌릴 수 있어요', 'ok');
   }
 
   function setFilter(f) {
@@ -1047,6 +1092,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     else if (a === 'resendChat') resendChat();
     else if (a === 'openRange') openRange();
     else if (a === 'openUsage') openUsage();
+    else if (a === 'resetCat') resetCat(state.filter, false);
+    else if (a === 'restoreCat') resetCat(state.filter, true);
     else if (a === 'openStudio') api.open(act.dataset.url);
     else api.call(a);
   });
@@ -1396,27 +1443,27 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 
   // ---------- 검색 범위 (전체 공지·분류마다 기간) ----------
   const RANGE_LABEL = { 1: '하루', 3: '3일', 7: '일주일', 30: '한 달', 90: '3개월', 180: '6개월', 365: '1년' };
-  const RANGE_CHOICES = [7, 30, 90, 180, 365];          // 분류
+  const RANGE_CHOICES = [1, 3, 7, 30];          // 항목 (새 항목은 3일)
   const RANGE_CHOICES_ALL = [1, 3, 7, 30];          // 전체 공지 (AI 안 씀)
   const RANGE_OK = DEMO || (!!A && typeof A.setRange === 'function');
   function ranges() {
     const r = state.status.ranges || {};
     return { all: r.all || 7, categories: r.categories || {} };
   }
-  const rangeOf = id => id === 'all' ? ranges().all : (ranges().categories[id] || 30);
+  const rangeOf = id => id === 'all' ? ranges().all : (ranges().categories[id] || 3);
   const RANGE_WARN = '토큰을 많이 사용해 한도에 도달할 수 있어요.';
   function rangeRow(id, name, color) {
     const cur = rangeOf(id), choices = id === 'all' ? RANGE_CHOICES_ALL : RANGE_CHOICES;
     return '<div class="rgrow"><div class="rgname">' + (color ? '<i style="--dot:' + color + '"></i>' : '') + esc(name) + '</div>' +
       '<div class="mseg" data-range="' + esc(id) + '" role="radiogroup" aria-label="' + esc(name) + ' 검색 범위"><span class="pill"></span>' +
-      choices.map(d => '<button data-days="' + d + '" role="radio" aria-checked="' + (d === cur) + '"' + (d === cur ? ' class="on"' : '') + '>' + RANGE_LABEL[d] + '</button>').join('') +
-      '</div>' + (id === 'all' ? '' : '<div class="rgwarn"' + (cur >= 90 ? '' : ' hidden') + '>' + RANGE_WARN + '</div>') + '</div>';
+      choices.map(d => '<button data-days="' + d + '" role="radio" aria-checked="' + (d === cur) + '"' + (d === cur ? ' class="on"' : '') + '>' + (id !== 'all' && d === 1 ? '1일' : RANGE_LABEL[d]) + '</button>').join('') +
+      '</div>' + (id === 'all' ? '' : '<div class="rgwarn"' + (cur >= 7 ? '' : ' hidden') + '>' + RANGE_WARN + '</div>') + '</div>';
   }
   // 항목마다 (전체 공지 범위는 전체 공지 탭 제목 옆에서)
   function renderRange() {
     const list = cats();
     $('#rangeBody').innerHTML =
-      '<div class="rgnote">공지를 얼마나 예전 것까지 찾아 보여 줄지 정해요.</div>' +
+      '<div class="rgnote">항목을 추가했을 때 공지를 얼마나 예전 것까지 찾아 보여 줄지 정해요.</div>' +
       (list.length
         ? '<div class="group" style="margin-top:12px">' + list.map(c => rangeRow(c.id, c.name, catColor(c.id))).join('') + '</div>'
         : '<div class="empty">' + ICON.bell + '<div>아직 만든 항목이 없어요.<br>알림 탭에서 ‘+’를 눌러 만들 수 있어요.</div></div>');
@@ -1460,7 +1507,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     box.querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
     placePill(box, true);
     const warn = box.parentElement.querySelector('.rgwarn');
-    if (warn) warn.hidden = days < 90;
+    if (warn) warn.hidden = days < 7;      // 일주일·한 달은 토큰을 많이 씀
     updateRangeSave();
   });
   $('#rangeSave').onclick = () => {
