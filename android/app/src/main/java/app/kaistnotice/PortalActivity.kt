@@ -94,7 +94,7 @@ class PortalActivity : Activity() {
         }
         val frame = FrameLayout(ctx).apply {
             addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(this@PortalActivity.overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
