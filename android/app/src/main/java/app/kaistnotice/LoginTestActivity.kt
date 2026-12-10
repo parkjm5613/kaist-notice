@@ -1,7 +1,6 @@
 package app.kaistnotice
 
 import android.app.Activity
-import android.graphics.Color
 import android.os.Bundle
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
@@ -23,15 +22,17 @@ class LoginTestActivity : Activity() {
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         val bar = TextView(this).apply {
             text = "자동 로그인 진행 중… (화면을 건드리지 마세요)"
-            setTextColor(Color.WHITE); setBackgroundColor(Color.parseColor("#0b3d91"))
-            textSize = 14f; setPadding(32, 28, 32, 28)
+            setTextColor(Ui.ink(this@LoginTestActivity)); background = Ui.rounded(this@LoginTestActivity, Ui.card(this@LoginTestActivity), 16)
+            textSize = 14f; setPadding(40, 32, 40, 32)
         }
         val web = WebView(this)
-        setContentView(LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(24, 16, 24, 16) })
             addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        })
+        }
+        setContentView(root)
+        Ui.edgeToEdge(this, root)
 
         if (!Secrets.portalConfigured(this)) {
             bar.text = "먼저 계정·OTP 설정을 저장하세요"
@@ -41,14 +42,14 @@ class LoginTestActivity : Activity() {
         scope.launch {
             val r = LoginDriver(this@LoginTestActivity, web).run()
             if (r.ok) {
-                bar.setBackgroundColor(Color.parseColor("#1a7f37"))
+                bar.setTextColor(Ui.OK)
                 bar.text = "✓ 로그인 성공 — 공지 확인을 시작합니다. 뒤로 가기로 닫으세요."
                 Store.setFlag(this@LoginTestActivity, "loginBlocked", false)
                 Store.setFlag(this@LoginTestActivity, "loginFailNotified", false)
                 Scheduler.runNow(this@LoginTestActivity, "manual")
             } else {
                 if (r.badCredentials) Store.setFlag(this@LoginTestActivity, "loginBlocked", true)
-                bar.setBackgroundColor(Color.parseColor("#cf222e"))
+                bar.setTextColor(Ui.BAD)
                 bar.text = "✗ 실패: ${r.reason}\n앱 > 설정 > '진단 정보 복사' 후 보내 주세요."
             }
         }

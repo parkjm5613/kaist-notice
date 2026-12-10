@@ -1,17 +1,13 @@
 package app.kaistnotice
 
 import android.app.Activity
-import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.InputType
-import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -37,70 +33,60 @@ class SetupActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        title = "계정·OTP 설정"
-        val dp = resources.displayMetrics.density
-        fun px(v: Int) = (v * dp).toInt()
+        val ctx = this
+        fun px(v: Int) = Ui.dp(ctx, v)
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(px(20), px(24), px(20), px(32))
+            setPadding(px(20), px(28), px(20), px(32))
         }
+        fun text(t: String, size: Float, color: Int, bold: Boolean = false, top: Int = 0) = TextView(ctx).apply {
+            text = t; textSize = size; setTextColor(color)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, px(top), 0, 0)
+            setLineSpacing(0f, 1.15f)
+        }.also { col.addView(it) }
         fun label(t: String, sub: String? = null) {
-            col.addView(TextView(this).apply {
-                text = t; textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.parseColor("#1f2328"))
-                setPadding(0, px(18), 0, px(4))
-            })
-            if (sub != null) col.addView(TextView(this).apply { text = sub; textSize = 12.5f; setTextColor(Color.parseColor("#656d76")) })
+            text(t, 14f, Ui.ink(ctx), bold = true, top = 22)
+            if (sub != null) text(sub, 12.5f, Ui.faint(ctx), top = 2)
+            col.addView(android.view.View(ctx), LinearLayout.LayoutParams(1, px(8)))
         }
-        fun field(hint: String, type: Int): EditText = EditText(this).apply {
-            this.hint = hint; inputType = type; setSingleLine(true); textSize = 16f
-            col.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        }
+        fun addField(f: EditText) = col.addView(f, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        fun addButton(b: android.widget.Button, top: Int) =
+            col.addView(b, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(top) })
 
-        col.addView(TextView(this).apply {
-            text = "계정·OTP 설정"; textSize = 22f; setTypeface(typeface, Typeface.BOLD); setTextColor(Color.parseColor("#0b3d91"))
-        })
-        col.addView(TextView(this).apply {
-            text = "입력한 정보는 이 폰의 보안 저장소(Android Keystore)로 암호화돼 이 앱 안에만 저장됩니다. 외부 서버로 전송되지 않으며, KAIST 로그인 페이지에만 입력됩니다."
-            textSize = 13f; setTextColor(Color.parseColor("#57606a")); setPadding(0, px(8), 0, 0)
-        })
+        text("계정·OTP 설정", 26f, Ui.ink(ctx), bold = true)
+        text("입력한 정보는 이 폰의 보안 저장소(Android Keystore)로 암호화돼 이 앱 안에만 저장돼요. 외부 서버로 보내지 않고, KAIST 로그인 페이지에만 입력해요.",
+            13.5f, Ui.sub(ctx), top = 10)
 
         label("포털 아이디")
-        idField = field("KAIST 포털 아이디", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
-        idField.setText(Secrets.get(this, Secrets.PORTAL_ID) ?: "")
+        idField = Ui.field(ctx, "KAIST 포털 아이디", password = false).also { addField(it) }
+        idField.setText(Secrets.get(ctx, Secrets.PORTAL_ID) ?: "")
 
-        label("비밀번호", if (Secrets.has(this, Secrets.PORTAL_PW)) "저장됨 · 바꿀 때만 입력" else null)
-        pwField = field("포털 비밀번호", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        label("비밀번호", if (Secrets.has(ctx, Secrets.PORTAL_PW)) "저장돼 있어요 · 바꿀 때만 입력" else null)
+        pwField = Ui.field(ctx, "포털 비밀번호", password = true).also { addField(it) }
 
-        label("Google OTP 키", "iam2.kaist.ac.kr에서 Google OTP 등록 시 나오는 문자열 키 (또는 otpauth:// 주소)")
-        otpField = field(if (Secrets.has(this, Secrets.OTP_SECRET)) "저장됨 · 바꿀 때만 입력" else "예: JBSWY3DPEHPK3PXP…", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        otpStatus = TextView(this).apply { textSize = 13f; setPadding(0, px(6), 0, 0) }
-        col.addView(otpStatus)
+        label("Google OTP 키", "iam2.kaist.ac.kr에서 Google OTP를 등록할 때 나오는 문자열 키 (otpauth:// 주소도 가능)")
+        otpField = Ui.field(ctx, if (Secrets.has(ctx, Secrets.OTP_SECRET)) "저장돼 있어요 · 바꿀 때만 입력" else "예: JBSWY3DPEHPK3PXP", password = true).also { addField(it) }
+        otpStatus = text("", 13f, Ui.sub(ctx), top = 8)
 
-        label("Claude API 키 (선택)", if (Secrets.has(this, Secrets.CLAUDE_KEY)) "저장됨 · AI 판단 사용 중" else "없으면 키워드 규칙으로 판단")
-        keyField = field("sk-ant-…", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        label("Claude API 키 (선택)", if (Secrets.has(ctx, Secrets.CLAUDE_KEY)) "저장돼 있어요 · Claude가 판단 중" else "없으면 키워드 규칙으로 판단해요")
+        keyField = Ui.field(ctx, "sk-ant-…", password = true).also { addField(it) }
 
-        col.addView(Button(this).apply {
-            text = "저장"; textSize = 16f
-            setOnClickListener { save() }
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(28) })
+        addButton(Ui.button(ctx, "저장", primary = true).apply { setOnClickListener { save() } }, 30)
+        addButton(Ui.button(ctx, "Claude API 키만 삭제", primary = false).apply {
+            setOnClickListener { Secrets.put(ctx, Secrets.CLAUDE_KEY, null); toast("Claude API 키를 지웠어요"); finish() }
+        }, 10)
+        addButton(Ui.button(ctx, "저장된 정보 모두 삭제", primary = false, textColor = Ui.BAD).apply {
+            setOnClickListener { Secrets.clearAll(ctx); toast("모두 지웠어요"); finish() }
+        }, 10)
 
-        col.addView(Button(this).apply {
-            text = "Claude API 키만 삭제"
-            setOnClickListener { Secrets.put(this@SetupActivity, Secrets.CLAUDE_KEY, null); toast("Claude API 키 삭제됨"); finish() }
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8) })
+        text("유출이 의심되면 iam2.kaist.ac.kr에서 비밀번호를 바꾸고 OTP 키를 재발급하세요. 저장된 정보는 그 즉시 쓸모없어져요.",
+            12.5f, Ui.faint(ctx), top = 22)
 
-        col.addView(Button(this).apply {
-            text = "저장된 정보 모두 삭제"; setTextColor(Color.parseColor("#cf222e"))
-            setOnClickListener { Secrets.clearAll(this@SetupActivity); toast("모두 삭제됨"); finish() }
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8) })
-
-        col.addView(TextView(this).apply {
-            gravity = Gravity.START; textSize = 12f; setTextColor(Color.parseColor("#656d76")); setPadding(0, px(20), 0, 0)
-            text = "유출이 의심되면 iam2.kaist.ac.kr에서 비밀번호 변경 + OTP 키 재발급을 하세요. 저장된 정보가 즉시 무효가 됩니다."
-        })
-
-        setContentView(ScrollView(this).apply { addView(col) })
+        val scroll = ScrollView(this).apply { addView(col); isFillViewport = true }
+        setContentView(scroll)
+        Ui.edgeToEdge(this, scroll)
     }
 
     private fun updateOtpStatus() {
@@ -108,12 +94,12 @@ class SetupActivity : Activity() {
         val secret = if (typed.isNotEmpty()) typed else Secrets.get(this, Secrets.OTP_SECRET)
         if (secret.isNullOrEmpty()) { otpStatus.text = ""; return }
         if (!Totp.isValid(secret)) {
-            otpStatus.setTextColor(Color.parseColor("#cf222e"))
-            otpStatus.text = "키 형식이 올바르지 않습니다 (영문 대문자 A–Z, 숫자 2–7)"
+            otpStatus.setTextColor(Ui.BAD)
+            otpStatus.text = "키 형식이 맞지 않아요 (영문 대문자 A–Z, 숫자 2–7)"
             return
         }
-        otpStatus.setTextColor(Color.parseColor("#1a7f37"))
-        otpStatus.text = "현재 코드 ${Totp.code(secret)} (${Totp.secondsLeft()}초 남음) — Google OTP 앱 숫자와 같으면 정상"
+        otpStatus.setTextColor(Ui.OK)
+        otpStatus.text = "현재 코드 ${Totp.code(secret)} · ${Totp.secondsLeft()}초 남음 — Google OTP 앱 숫자와 같으면 정상이에요"
     }
 
     private fun save() {
@@ -121,10 +107,10 @@ class SetupActivity : Activity() {
         val pw = pwField.text.toString()
         val otp = otpField.text.toString().trim()
         val key = keyField.text.toString().trim()
-        if (id.isEmpty()) return toast("아이디를 입력하세요")
-        if (pw.isEmpty() && !Secrets.has(this, Secrets.PORTAL_PW)) return toast("비밀번호를 입력하세요")
-        if (otp.isEmpty() && !Secrets.has(this, Secrets.OTP_SECRET)) return toast("OTP 키를 입력하세요")
-        if (otp.isNotEmpty() && !Totp.isValid(otp)) return toast("OTP 키 형식이 올바르지 않습니다")
+        if (id.isEmpty()) return toast("아이디를 입력해 주세요")
+        if (pw.isEmpty() && !Secrets.has(this, Secrets.PORTAL_PW)) return toast("비밀번호를 입력해 주세요")
+        if (otp.isEmpty() && !Secrets.has(this, Secrets.OTP_SECRET)) return toast("OTP 키를 입력해 주세요")
+        if (otp.isNotEmpty() && !Totp.isValid(otp)) return toast("OTP 키 형식이 맞지 않아요")
 
         Secrets.put(this, Secrets.PORTAL_ID, id)
         if (pw.isNotEmpty()) Secrets.put(this, Secrets.PORTAL_PW, pw)
@@ -133,7 +119,7 @@ class SetupActivity : Activity() {
         Store.setFlag(this, "loginBlocked", false)
         Store.setFlag(this, "loginFailNotified", false)
         Scheduler.runNow(this, "manual")
-        toast("저장됨 · 확인을 시작합니다")
+        toast("저장했어요 · 확인을 시작할게요")
         finish()
     }
 
