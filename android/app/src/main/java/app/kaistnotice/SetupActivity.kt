@@ -76,7 +76,7 @@ class SetupActivity : Activity() {
 
         fun aiFields() {
             label("Gemini API 키", if (saved(Secrets.GEMINI_KEY)) "저장돼 있어요 · 바꿀 때만 입력" else "aistudio.google.com에서 무료로 받을 수 있어요", optional = true)
-            geminiField = Ui.field(ctx, "AIza…", password = true).also { addField(it) }
+            geminiField = Ui.field(ctx, "AQ.…", password = true).also { addField(it) }
             label("Claude API 키", if (saved(Secrets.CLAUDE_KEY)) "저장돼 있어요 · 바꿀 때만 입력" else null, optional = true)
             keyField = Ui.field(ctx, "sk-ant-…", password = true).also { addField(it) }
             text("둘 다 있으면 Claude를 써요.", 12.5f, Ui.faint(ctx), top = 8)

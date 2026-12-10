@@ -69,7 +69,7 @@ object Ai {
 
     // ---------------- Gemini (무료 등급 포함) ----------------
     // 모델 이름이 자주 바뀌어서 '최신 Flash' 별칭을 먼저 쓰고, 없으면 다음 후보로. 되는 이름은 기억해 둠
-    private val GEMINI_MODELS = listOf("gemini-flash-latest", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash",
+    private val GEMINI_MODELS = listOf("gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest", "gemini-3.5-flash",
         "gemini-flash-lite-latest", "gemini-2.5-flash")
     private const val MIN_GAP_MS = 4_500L          // 무료 등급 분당 요청 한도에 걸리지 않도록 간격 두기
     private val gate = Any()
@@ -102,8 +102,10 @@ object Ai {
                 return out
             } catch (e: AiException) {
                 last = e
-                if (e.code != 404) throw e        // 모델이 없을 때만 다음 후보로
-                Store.diag(ctx, "ai: gemini model not found: $model")
+                // 모델이 없거나(404), 새 형식(AQ.) 키를 받지 않는 예전 모델(401)이면 다음 후보로
+                val skip = e.code == 404 || (e.code == 401 && e.message?.contains("ACCESS_TOKEN_TYPE_UNSUPPORTED") == true)
+                if (!skip) throw e
+                Store.diag(ctx, "ai: gemini model unusable (${e.code}): $model")
             }
         }
         throw last ?: AiException(404, "no gemini model available")
@@ -123,7 +125,7 @@ object Ai {
                 val delay = retryDelaySec(text)
                 if (delay in 1..45) { retried = true; Thread.sleep(delay * 1000L + 500); continue }
             }
-            if (code >= 400) throw AiException(code, "Gemini HTTP $code ($model): ${text.take(200)}")
+            if (code >= 400) throw AiException(code, "Gemini HTTP $code ($model): ${text.take(300)}")
             val root = JSONObject(text)
             val cands = root.optJSONArray("candidates")
             if (cands == null || cands.length() == 0) {
