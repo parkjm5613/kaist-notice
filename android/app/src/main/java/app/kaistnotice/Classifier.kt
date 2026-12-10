@@ -14,7 +14,8 @@ data class Judgement(
     val by: String = "rule",     // ai | rule | filter
     val payRule: String = Category.PAY_REQUIRED,
     val engine: String = "",     // Claude | Gemini (AI가 판단했을 때)
-    val review: Boolean = false  // AI는 아니라는데 키워드 규칙은 맞다고 본 공지 → 알림 없이 '확인 필요'
+    val review: Boolean = false, // AI는 아니라는데 키워드 규칙은 맞다고 본 공지 → 알림 없이 '확인 필요'
+    val aiPending: Boolean = false // AI를 못 불러 키워드로만 판단함 → 나중에 AI로 다시 판단
 ) {
     /** 알림 조건: 교내 근로(무보수 명시 아님) 또는 두 번째 분류(보수 조건은 분류 설정에 따름). 학부생 불가 명시는 제외 */
     val notify: Boolean
@@ -133,7 +134,7 @@ undergrad_ok: 학부생 지원 불가(대학원생만 등)가 명시되면 false
             else j
         } catch (e: Exception) {
             Store.diag(ctx, "classify: AI failed, fallback to rules: ${e.message}")
-            rules(title, body, cats).copy(reason = "AI 판단 실패, 키워드로 판단")
+            rules(title, body, cats).copy(reason = "AI 판단 대기 중 (지금은 키워드로 판단)", aiPending = true)
         }
     }
 }

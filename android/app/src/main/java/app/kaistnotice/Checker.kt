@@ -50,6 +50,7 @@ object Checker {
                     .put("role", j.role).put("pay", j.pay).put("deadline", j.deadline)
                     .put("reason", j.reason).put("by", j.by)
                     .put("engine", j.engine).put("review", j.review)
+                    .put("aiPending", j.aiPending)
                     .put("notify", j.notify)
                 updated.add(n)
             }
@@ -160,6 +161,10 @@ object Checker {
         Store.addNotices(ctx, processed)
         Store.addKnown(ctx, newRows.keys)
         if (processed.isNotEmpty()) Store.diag(ctx, "check: new=${processed.size} notify=$hits review=${processed.count { it.optBoolean("review") }}")
+        // AI를 못 불러 키워드로만 판단한 공지를, AI를 다시 쓸 수 있게 되면 AI로 다시 판단
+        try { catchUpAi(ctx) } catch (e: SessionExpired) {} catch (e: Exception) {
+            Store.diag(ctx, "ai catch-up: ${e.javaClass.simpleName}: ${e.message}")
+        }
         // 새 공지를 다 본 뒤, 남는 시간에 과거 공지도 조금씩 채움 (알림은 보내지 않음)
         try { backfill(ctx) } catch (e: SessionExpired) {
             Store.diag(ctx, "backfill: session expired, will continue next check")
@@ -167,6 +172,41 @@ object Checker {
             Store.diag(ctx, "backfill: ${e.javaClass.simpleName}: ${e.message}")
         }
         return "새 공지 ${processed.size}개 · 알림 ${hits}개"
+    }
+
+    private const val CATCH_UP_PER_RUN = 30
+
+    /**
+     * 키워드로만 판단된 공지(aiPending)를 AI로 다시 판단. 한도가 풀려 있을 때만, 최신순으로.
+     * 다시 판단해서 새로 알림 대상이 된 '새 공지'(과거 채우기가 아닌 것)는 그때 알림을 보냄.
+     */
+    private fun catchUpAi(ctx: Context) {
+        if (Ai.provider(ctx) == null || Ai.blockedUntil(ctx) > 0L) return
+        val pending = Store.loadNotices(ctx).filter { it.optBoolean("aiPending") }
+            .sortedByDescending { it.optLong("id") }.take(CATCH_UP_PER_RUN)
+        if (pending.isEmpty()) return
+        val updated = mutableListOf<JSONObject>()
+        var notified = 0
+        for (n in pending) {
+            val j = Classifier.classify(ctx, n.str("board"), n.str("dept"), n.str("title"), Portal.htmlToText(n.str("html")))
+            if (j.aiPending) break      // 또 한도에 걸림 → 다음 확인 때 이어서
+            val wasNotify = n.optBoolean("notify")
+            n.put("category", j.category)
+                .put("paid", j.paid ?: JSONObject.NULL)
+                .put("undergradOk", j.undergradOk)
+                .put("role", j.role).put("pay", j.pay).put("deadline", j.deadline)
+                .put("reason", j.reason).put("by", j.by)
+                .put("engine", j.engine).put("review", j.review)
+                .put("aiPending", false)
+                .put("notify", j.notify)
+            if (j.notify && !wasNotify && !n.optBoolean("past")) {
+                n.put("read", false)
+                Notifier.notice(ctx, n); notified++
+            }
+            updated.add(n)
+        }
+        Store.addNotices(ctx, updated)
+        Store.diag(ctx, "ai catch-up: judged=${updated.size}/${pending.size} newlyNotified=$notified")
     }
 
     /** 목록 한 줄 → 본문을 받아 판단까지 한 공지. 삭제됐거나 본문을 못 받으면 null */
@@ -200,6 +240,7 @@ object Checker {
             .put("role", j.role).put("pay", j.pay).put("deadline", j.deadline)
             .put("reason", j.reason).put("by", j.by)
             .put("engine", j.engine).put("review", j.review)
+            .put("aiPending", j.aiPending)
             .put("notify", j.notify)
             .put("read", past)                 // 과거 공지는 읽은 것으로 (새 공지 점·배지에 안 섞이게)
             .put("past", past)

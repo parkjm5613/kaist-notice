@@ -157,7 +157,7 @@ class MainActivity : Activity() {
         cats.forEach { sb.append("${it.id}: name=\"${it.name}\" pay=${it.pay} keywords=${it.keywords.size} default=${it.rulesDefault}\n") }
         sb.append("--- notices ---\n")
         sb.append("stored=${notices.size} notify=${notices.count { it.optBoolean("notify") }} review=${notices.count { it.optBoolean("review") }} ")
-        sb.append("byAi=${notices.count { it.optString("by") == "ai" }} byRule=${notices.count { it.optString("by") == "rule" }}\n")
+        sb.append("byAi=${notices.count { it.optString("by") == "ai" }} byRule=${notices.count { it.optString("by") == "rule" }} aiPending=${notices.count { it.optBoolean("aiPending") }}\n")
         sb.append("--- log (newest last) ---\n")
         sb.append(Store.readDiag(this).takeLast(15_000))
         return sb.toString()
