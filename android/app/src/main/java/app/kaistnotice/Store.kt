@@ -18,7 +18,7 @@ object Store {
     val RANGE_CHOICES_ALL = listOf(1, 3, 7, 30)
     fun rangeChoices(scope: String) = if (scope == "all") RANGE_CHOICES_ALL else RANGE_CHOICES
     const val DEFAULT_ALL_RANGE = 7
-    const val DEFAULT_CATEGORY_RANGE = 3      // 항목을 새로 만들면 3일
+    const val DEFAULT_CATEGORY_RANGE = 1      // 항목을 새로 만들면 1일
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("state", Context.MODE_PRIVATE)
     private fun noticeFile(ctx: Context) = File(ctx.filesDir, "notices.json")

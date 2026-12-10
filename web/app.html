@@ -470,7 +470,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       { id: 9002, category: 'none', notify: false, read: true, title: '신입생 멘토링 프로그램 멘티 모집', dept: '학생상담센터', board: '행사공지', date: '2026.12.08 09:00:00', reason: '멘티(교육을 받는 쪽) 모집이라 제외', by: 'ai', paid: null, attachments: 0, html: '<p>신입생 멘티를 모집합니다.</p>' },
       { id: 9001, category: 'none', notify: false, read: true, title: '학술정보관 동계 운영시간 변경 안내', dept: '학술정보팀', board: '일반공지', date: '2026.12.07 14:22:00', reason: '항목에 해당하지 않음', by: 'ai', engine: 'Gemini', paid: null, attachments: 0, html: '<p>동계 운영시간이 변경됩니다.</p>' }
     ],
-    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, aiEngine: 'Gemini', interval: 15, versionCode: 0, versionName: 'preview', ranges: { all: 7, categories: { c1: 3, c2: 3 } }, portalId: 'sample', theme: 'system', categories: clone(DEMO_CATS), aiPrefer: 'gemini' }
+    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, aiEngine: 'Gemini', interval: 15, versionCode: 0, versionName: 'preview', ranges: { all: 7, categories: { c1: 1, c2: 1 } }, portalId: 'sample', theme: 'system', categories: clone(DEMO_CATS), aiPrefer: 'gemini' }
   };
 
 
@@ -1443,14 +1443,14 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 
   // ---------- 검색 범위 (전체 공지·분류마다 기간) ----------
   const RANGE_LABEL = { 1: '하루', 3: '3일', 7: '일주일', 30: '한 달', 90: '3개월', 180: '6개월', 365: '1년' };
-  const RANGE_CHOICES = [1, 3, 7, 30];          // 항목 (새 항목은 3일)
+  const RANGE_CHOICES = [1, 3, 7, 30];          // 항목 (새 항목은 1일)
   const RANGE_CHOICES_ALL = [1, 3, 7, 30];          // 전체 공지 (AI 안 씀)
   const RANGE_OK = DEMO || (!!A && typeof A.setRange === 'function');
   function ranges() {
     const r = state.status.ranges || {};
     return { all: r.all || 7, categories: r.categories || {} };
   }
-  const rangeOf = id => id === 'all' ? ranges().all : (ranges().categories[id] || 3);
+  const rangeOf = id => id === 'all' ? ranges().all : (ranges().categories[id] || 1);
   const RANGE_WARN = '토큰을 많이 사용해 한도에 도달할 수 있어요.';
   function rangeRow(id, name, color) {
     const cur = rangeOf(id), choices = id === 'all' ? RANGE_CHOICES_ALL : RANGE_CHOICES;
