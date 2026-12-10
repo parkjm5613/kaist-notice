@@ -13,9 +13,10 @@ private fun JSONObject.str(k: String): String = if (isNull(k)) "" else optString
 /** 한 번의 확인: 세션 확인 → (필요 시 자동 로그인) → 새 공지 수집·판단·저장·알림 */
 object Checker {
     private val mutex = Mutex()
-    private const val MAX_PAGES = 5
-    /** 과거 공지를 목록 몇 쪽 깊이까지 채울지 */
-    private const val BACKFILL_DEPTH = 15
+    private const val NEW_WINDOW = 50        // 확인할 때 받는 최근 공지 수
+    private const val FIRST_RUN_NEW = 10     // 첫 실행에서 '새 공지'로 칠 개수
+    /** 과거 공지를 최대 몇 개까지 채울지 */
+    private const val BACKFILL_TARGET = 200
     /** 한 번 확인할 때 과거 공지를 최대 몇 개 처리할지 (AI 무료 한도·작업 시간 고려) */
     private const val BACKFILL_PER_RUN = 30
 
@@ -30,16 +31,15 @@ object Checker {
     }
 
     /**
-     * AI 키를 처음 넣었을 때: 이미 받아 둔 최근 공지를 AI로 다시 판단 (푸시 알림은 보내지 않음).
+     * AI 키를 처음 넣었을 때나 분류를 추가·수정했을 때: 이미 받아 둔 최근 공지를 다시 판단 (푸시 알림은 보내지 않음).
      * 확인 작업과 겹치지 않도록 같은 잠금 안에서 실행.
      */
-    suspend fun rejudge(ctx: Context, limit: Int = 40) = mutex.withLock {
+    suspend fun rejudge(ctx: Context, limit: Int = 40, why: String = "ai key") = mutex.withLock {
         val app = ctx.applicationContext
-        if (Ai.provider(app) == null) return@withLock
         Store.setStatus(app, "rejudging", "1")
         try {
             val recent = Store.loadNotices(app).sortedByDescending { it.optLong("id") }.take(limit)
-            Store.diag(app, "rejudge: start (${recent.size} notices, ${Ai.provider(app)?.label})")
+            Store.diag(app, "rejudge: start ($why, ${recent.size} notices, ai=${Ai.provider(app)?.label ?: "none"})")
             val updated = mutableListOf<JSONObject>()
             for (n in recent) {
                 val text = Portal.htmlToText(n.str("html"))
@@ -136,20 +136,18 @@ object Checker {
     private fun fetch(ctx: Context): String {
         val known = Store.knownIds(ctx)
         val firstRun = known.isEmpty()
+        val maxKnown = known.maxOrNull() ?: 0L
         val newRows = LinkedHashMap<Long, JSONObject>()
 
-        pages@ for (page in 1..(if (firstRun) 1 else MAX_PAGES)) {
-            val rows = Portal.listPage(ctx, page)
-            if (rows.isEmpty()) break
-            for (r in rows) {
-                val id = r.optLong("pstNo")
-                if (id == 0L || r.str("delYn") == "Y") continue
-                if (id in known) {
-                    if (r.str("ntcYn") == "Y") continue // 상단 고정 공지는 건너뛰고 계속
-                    break@pages
-                }
-                newRows.putIfAbsent(id, r)
-            }
+        // 최근 공지를 한 번에 넉넉히 받음 (목록의 쪽 번호는 포털이 무시하는 경우가 있어 쓰지 않음)
+        val rows = Portal.listRecent(ctx, NEW_WINDOW).sortedByDescending { it.optLong("pstNo") }
+        Store.diag(ctx, "check: list rows=${rows.size} maxKnown=$maxKnown")
+        for (r in rows) {
+            val id = r.optLong("pstNo")
+            if (id == 0L || r.str("delYn") == "Y" || id in known) continue
+            // 새 공지 = 지금까지 본 것보다 최신. 첫 실행은 최신 몇 개만 (나머지는 과거 공지로 채움)
+            if (firstRun) { if (newRows.size < FIRST_RUN_NEW) newRows[id] = r }
+            else if (id > maxKnown) newRows[id] = r
         }
 
         val processed = mutableListOf<JSONObject>()
@@ -172,8 +170,8 @@ object Checker {
     }
 
     /** 목록 한 줄 → 본문을 받아 판단까지 한 공지. 삭제됐거나 본문을 못 받으면 null */
-    private fun buildNotice(ctx: Context, id: Long, row: JSONObject, past: Boolean): JSONObject? {
-        val d = try {
+    private fun buildNotice(ctx: Context, id: Long, row: JSONObject, past: Boolean, pre: JSONObject? = null): JSONObject? {
+        val d = pre ?: try {
             Portal.detail(ctx, id)
         } catch (e: SessionExpired) {
             throw e
@@ -209,37 +207,47 @@ object Checker {
     }
 
     /**
-     * 과거 공지 채우기: 목록을 1쪽부터 BACKFILL_DEPTH쪽까지 내려가며 아직 없는 공지를 받아 판단.
-     * 한 번에 BACKFILL_PER_RUN개까지만 하고, 어디까지 했는지 기억했다가 다음 확인 때 이어서 함.
+     * 과거 공지 채우기 (알림 없이). 한 번에 BACKFILL_PER_RUN개까지, 다음 확인 때 이어서.
+     * 1) 최근 공지 BACKFILL_TARGET개를 한 번에 받아 아직 없는 것부터 (최신순)
+     * 2) 목록이 더 주지 않으면, 가장 오래된 공지의 '이전 글' 번호를 따라 내려감
      */
     private fun backfill(ctx: Context) {
-        var page = Store.getLong(ctx, "backfillPage").toInt().coerceAtLeast(1)
-        if (page > BACKFILL_DEPTH) return
         val known = Store.knownIds(ctx)
-        val todo = LinkedHashMap<Long, JSONObject>()
-        while (page <= BACKFILL_DEPTH && todo.size < BACKFILL_PER_RUN) {
-            val rows = Portal.listPage(ctx, page)
-            if (rows.isEmpty()) { page = BACKFILL_DEPTH + 1; break }
-            var pageDone = true
-            for (r in rows) {
-                val id = r.optLong("pstNo")
-                if (id == 0L || r.str("delYn") == "Y" || id in known || todo.containsKey(id)) continue
-                if (todo.size >= BACKFILL_PER_RUN) { pageDone = false; break }
-                todo[id] = r
-            }
-            if (pageDone) page++ else break
-        }
-        Store.setLong(ctx, "backfillPage", page.toLong())
-        if (todo.isEmpty()) return
+        val stored = Store.loadNotices(ctx).size
+        if (stored >= BACKFILL_TARGET || Store.getFlag(ctx, "backfillDone")) return
+        val rows = Portal.listRecent(ctx, BACKFILL_TARGET)
+            .filter { val id = it.optLong("pstNo"); id != 0L && it.str("delYn") != "Y" && id !in known }
+            .sortedByDescending { it.optLong("pstNo") }
+            .take(BACKFILL_PER_RUN)
         val done = mutableListOf<JSONObject>()
         val tried = mutableListOf<Long>()
-        for ((id, row) in todo) {
-            tried.add(id)
-            buildNotice(ctx, id, row, past = true)?.let { done.add(it) }
+        if (rows.isNotEmpty()) {
+            for (r in rows) {
+                val id = r.optLong("pstNo")
+                tried.add(id)
+                buildNotice(ctx, id, r, past = true)?.let { done.add(it) }
+            }
+            Store.diag(ctx, "backfill(list): candidates=${rows.size} added=${done.size}")
+        } else {
+            // 목록으로는 더 못 받음 → '이전 글'을 따라감
+            var cur = Store.getLong(ctx, "backfillCursor").takeIf { it > 0 } ?: (known.minOrNull() ?: return)
+            var d = Portal.detail(ctx, cur)
+            var steps = 0
+            while (d != null && done.size < BACKFILL_PER_RUN && steps < BACKFILL_PER_RUN * 2) {
+                steps++
+                // 글 번호는 시간순으로 커지므로, 이 글보다 작은 번호가 '이전 글'
+                val older = listOf(d.optLong("nextPstNo"), d.optLong("prevPstNo")).filter { it in 1 until cur }.maxOrNull()
+                if (older == null) { Store.setFlag(ctx, "backfillDone", true); break }
+                val od = try { Portal.detail(ctx, older) } catch (e: SessionExpired) { throw e } catch (e: Exception) { null }
+                cur = older
+                tried.add(older)
+                if (od != null && older !in known) buildNotice(ctx, older, JSONObject(), past = true, pre = od)?.let { done.add(it) }
+                d = od ?: break
+            }
+            Store.setLong(ctx, "backfillCursor", cur)
+            Store.diag(ctx, "backfill(chain): cursor=$cur steps=$steps added=${done.size}")
         }
         Store.addNotices(ctx, done)
         Store.addKnown(ctx, tried)
-        Store.diag(ctx, "backfill: up to page ${page.coerceAtMost(BACKFILL_DEPTH)}/$BACKFILL_DEPTH added=${done.size} " +
-            "notify=${done.count { it.optBoolean("notify") }} review=${done.count { it.optBoolean("review") }}")
     }
 }

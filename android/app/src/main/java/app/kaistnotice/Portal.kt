@@ -21,6 +21,8 @@ object Portal {
     const val BOARD_PAGE = "$BASE/kaist/portal/board/ntc/0"
 
     fun listUrl(page: Int) = "$BASE/wz/api/board/recents?menuNo=21&pageIndex=$page"
+    /** 최근 공지 n개를 한 번에 (recordCountPerPage는 다른 공개 프로젝트가 쓰는 방식) */
+    fun recentUrl(n: Int) = "$BASE/wz/api/board/recents?menuNo=21&pageIndex=1&recordCountPerPage=$n"
     fun detailUrl(id: Long) = "$BASE/wz/api/board/recents/$id"
     fun viewUrl(boardNo: Long, id: Long) = "$BASE/kaist/portal/board/ntc/$boardNo#$id"
 
@@ -55,6 +57,12 @@ object Portal {
     }
 
     /** 공지 목록 한 페이지 (10개). 오래된 순서가 아니라 최신 순서. */
+    fun listRecent(ctx: Context, n: Int): List<JSONObject> {
+        val root = JSONObject(get(ctx, recentUrl(n), authProbe = true))
+        val arr: JSONArray = root.optJSONArray("data") ?: JSONArray()
+        return List(arr.length()) { arr.getJSONObject(it) }
+    }
+
     fun listPage(ctx: Context, page: Int): List<JSONObject> {
         val root = JSONObject(get(ctx, listUrl(page), authProbe = true))
         val arr: JSONArray = root.optJSONArray("data") ?: JSONArray()

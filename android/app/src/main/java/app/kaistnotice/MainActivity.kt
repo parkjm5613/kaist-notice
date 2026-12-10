@@ -22,6 +22,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -34,6 +38,7 @@ class MainActivity : Activity() {
     companion object {
         const val EXTRA_OPEN_ID = "open_id"
         private const val ASSET_UI = "file:///android_asset/app.html"
+        private const val REJUDGE_ON_CHANGE = 80
     }
 
     private lateinit var web: WebView
@@ -158,6 +163,12 @@ class MainActivity : Activity() {
         return sb.toString()
     }
 
+    /** 분류가 바뀌면 받아 둔 최근 공지를 새 기준으로 다시 판단 (화면을 닫아도 계속) */
+    private fun startRejudge(why: String) {
+        val app = applicationContext
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { Checker.rejudge(app, REJUDGE_ON_CHANGE, why) }
+    }
+
     private fun batteryExempt(): Boolean =
         getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
 
@@ -239,6 +250,7 @@ class MainActivity : Activity() {
                     Store.diag(ctx, "chat: ${e.javaClass.simpleName}: ${e.message}")
                     JSONObject().put("ok", false).put("error", "오류가 났어요")
                 }
+                if (res.has("applied")) startRejudge("criteria changed: $catId")
                 runOnUiThread {
                     web.evaluateJavascript("window.onClaudeReply && window.onClaudeReply(${JSONObject.quote(reqId)}, $res)", null)
                 }
@@ -266,6 +278,7 @@ class MainActivity : Activity() {
             val c = Category.newCustom(n)
             Store.putCategory(ctx, c)
             Store.diag(ctx, "category added: ${c.id}")
+            startRejudge("category added")
             return categoriesJson(JSONObject().put("id", c.id))
         }
 
