@@ -218,6 +218,9 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   'use strict';
   const A = window.Android || null;          // 앱 안이면 네이티브 브리지
   const DEMO = !A;
+  const BUILD = '__BUILD__';                   // 배포 때 빌드 번호로 바뀜
+  // 예전 버전 앱에는 테마 기능이 없음 → 그때는 화면이 직접 기억
+  const NATIVE_THEME = !!A && typeof A.setTheme === 'function';
   const PORTAL = 'https://portal.kaist.ac.kr';
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const EASE = 'cubic-bezier(.25,.8,.25,1)';
@@ -295,25 +298,28 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 
   // ---------- 테마 ----------
   function themeMode() {
-    if (A) return state.status.theme || 'system';
+    if (NATIVE_THEME) return state.status.theme || 'system';
     try { return localStorage.getItem('kn-theme') || 'system'; } catch (e) { return 'system'; }
   }
   function paintTheme() {
     const root = document.documentElement, mode = themeMode();
-    if (A) root.dataset.theme = state.status.dark ? 'dark' : 'light';   // 앱: 네이티브가 정한 값
-    else if (mode === 'system') delete root.dataset.theme;               // 브라우저: 기기 설정 따름
-    else root.dataset.theme = mode;
+    if (NATIVE_THEME) root.dataset.theme = state.status.dark ? 'dark' : 'light';   // 새 앱: 네이티브가 정한 값
+    else if (mode !== 'system') root.dataset.theme = mode;                          // 직접 고른 값
+    else if (A) root.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    else delete root.dataset.theme;                                                  // 브라우저: 기기 설정 따름
   }
   // 지금 화면이 다크인지 (저장값이 없으면 폰 설정)
   function isDarkNow() {
-    if (A) return !!state.status.dark;
+    if (NATIVE_THEME) return !!state.status.dark;
     const m = themeMode();
     return m === 'dark' || (m === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   }
   function setTheme(mode) {
     const apply = () => {
-      if (A) { A.setTheme(mode); state.status = api.status(); }
-      else { try { localStorage.setItem('kn-theme', mode); } catch (e) {} }
+      try {
+        if (NATIVE_THEME) { A.setTheme(mode); state.status = api.status(); }
+        else localStorage.setItem('kn-theme', mode);
+      } catch (e) {}
       paintTheme();
     };
     if (RM || !document.startViewTransition) {
@@ -657,6 +663,21 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     }).catch(() => {});
   }
 
+  // ---------- 최신 화면 확인 ----------
+  // 홈페이지는 화면 파일을 최대 10분 캐시함. 더 새 버전이 있으면 받아서 한 번만 다시 불러옴
+  function freshen() {
+    if (location.protocol !== 'https:' || BUILD.indexOf('__') === 0) return;
+    let tried = false;
+    try { tried = sessionStorage.getItem('kn-reloaded') === '1'; } catch (e) {}
+    fetch(location.pathname, { cache: 'reload' }).then(r => r.ok ? r.text() : '').then(t => {
+      const m = t.match(/const BUILD = '(\d+)'/);
+      if (m && m[1] !== BUILD && !tried) {
+        try { sessionStorage.setItem('kn-reloaded', '1'); } catch (e) {}
+        location.reload();
+      }
+    }).catch(() => {});
+  }
+
   // ---------- 시작: 제목 → 안내 → 목록 → 탭바 순서로 등장 ----------
   render();
   placeAll();
@@ -670,6 +691,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   if (document.fonts) document.fonts.ready.then(placeAll);
   addEventListener('resize', placeAll);
   checkUpdate();
+  freshen();
   if (A) { const oid = A.takeOpenId(); if (oid) openNotice(oid); }
 }
 </script>

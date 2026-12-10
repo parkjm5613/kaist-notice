@@ -20,6 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Stamp build number into app.html
+        run: sed -i "s/__BUILD__/${{ github.run_number }}/" web/app.html
+
       - name: URLs
         id: urls
         run: |

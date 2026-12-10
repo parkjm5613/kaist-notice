@@ -66,7 +66,8 @@ class MainActivity : Activity() {
             }
         }
         pendingOpenId = intent?.getLongExtra(EXTRA_OPEN_ID, 0) ?: 0
-        web.loadUrl(if (remoteUi.startsWith("https://")) remoteUi else ASSET_UI)
+        // 매번 최신 화면을 받도록 주소 뒤에 시각을 붙임 (오프라인이면 내장 화면)
+        web.loadUrl(if (remoteUi.startsWith("https://")) "$remoteUi?v=${System.currentTimeMillis()}" else ASSET_UI)
 
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
