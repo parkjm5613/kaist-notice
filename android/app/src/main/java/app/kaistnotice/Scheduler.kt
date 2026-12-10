@@ -54,7 +54,9 @@ object Scheduler {
             .setConstraints(network)
             .addTag(trigger)
             .build()
-        WorkManager.getInstance(ctx).enqueueUniqueWork("check-now", ExistingWorkPolicy.KEEP, req)
+        // 설정을 바꾼 경우(기간 늘림 등)는 지금 도는 확인이 있으면 끝난 뒤 한 번 더 (바뀐 설정으로)
+        val policy = if (trigger == "range" || trigger == "ai key") ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
+        WorkManager.getInstance(ctx).enqueueUniqueWork("check-now", policy, req)
     }
 }
 

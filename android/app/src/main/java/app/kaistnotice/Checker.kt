@@ -339,7 +339,8 @@ object Checker {
         val reached = Store.getLong(ctx, "backfillReached")
         if (reached in 1..cutoff) return
         val deadline = start + BACKFILL_BUDGET_MS
-        val known = Store.knownIds(ctx)
+        // '이미 본 번호'가 아니라 '지금 갖고 있는 공지'로 판단: 기간을 줄였다가(정리됨) 다시 늘리면 다시 받아야 함
+        val known = Store.loadNotices(ctx).map { it.optLong("id") }.toHashSet()
         val done = mutableListOf<JSONObject>()
         val tried = mutableListOf<Long>()
         var queued = 0; var listed = 0

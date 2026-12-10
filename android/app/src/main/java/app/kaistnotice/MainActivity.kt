@@ -262,7 +262,11 @@ class MainActivity : Activity() {
             Store.diag(ctx, "range: $scope=$days (max $before -> $after, ai $aiBefore -> $aiAfter)")
             // 분류 범위가 넓어지면 목록만 받아 둔 공지도 판단 대상이 됨
             if (aiAfter > aiBefore) startRejudge("range widened", onlyUnjudged = true)
-            if (after > before) Scheduler.runNow(ctx, "range")      // 더 넓어지면 과거 공지를 바로 받기 시작
+            if (after > before) {
+                // 더 넓어지면 과거 공지를 처음 쪽부터 다시 훑어 빠진 것을 바로 받음 (목록만이라 빠름)
+                Store.setLong(ctx, "backfillReached", 0L); Store.setLong(ctx, "backfillPage", 1L)
+                Scheduler.runNow(ctx, "range")
+            }
             else Thread { Store.prune(ctx) }.start()                // 좁아지면 범위 밖 정리
             return rangesJson().toString()
         }

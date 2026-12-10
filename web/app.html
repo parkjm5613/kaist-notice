@@ -665,6 +665,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     const s = state.status, b = [];
     if (DEMO) b.push(banner('good', '화면 미리보기예요. 샘플 공지로 보여 드려요.'));
     if (state.watching) b.push(banner('good', '저장한 계정으로 포털을 확인하고 있어요…'));
+    if (state.loadingPast && state.tab === 'all') b.push(banner('good', '지난 공지를 받아 오고 있어요…'));
     if (!s.configured) b.push(banner('good', '포털 계정과 인증 메일을 넣어야 시작돼요.', 'openSetup', '설정하기'));
     else if (s.state === 'blocked') b.push(banner('good', '아이디나 비밀번호가 거부돼 자동 로그인을 멈췄어요.', 'openSetup', '다시 입력'));
     else if (s.state === 'loginFailed') b.push(banner('good', '자동 로그인에 실패했어요.', 'openLoginTest', '과정 보기'));
@@ -1528,6 +1529,24 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     closeRange();
   };
 
+  // 기간을 늘린 뒤: 앱이 지난 공지를 받아 오는 동안 배너를 띄우고, 목록이 바뀔 때마다 다시 그림
+  function watchPast() {
+    clearInterval(state.pastT);
+    state.loadingPast = true; renderBanners();
+    let n = 0, started = false;
+    state.pastT = setInterval(() => {
+      n++;
+      const s = api.status();
+      if (s.running === '1') started = true;
+      const before = api._nv; api.notices();
+      if (api._nv !== before && !state.current && state.tab === 'all') { state.notices = api.notices(); const y = scrollY; renderList(); scrollTo(0, y); }
+      if ((started && s.running !== '1') || n > 80) {
+        clearInterval(state.pastT); state.loadingPast = false; state.status = s; renderBanners();
+        if (state.tab === 'all' && !state.current) { state.notices = api.notices(); renderList(); }
+      }
+    }, 2500);
+  }
+
   // ---------- 전체 공지 검색 범위 (전체 공지 탭 제목 옆 드롭다운, AI 안 씀 → 바로 적용) ----------
   function openAllMenu() {
     const cur = ranges().all;
@@ -1542,7 +1561,9 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     e.stopPropagation(); closeAllMenu();
     const days = +b.dataset.all;
     if (days === ranges().all) return;
+    const wider = days > ranges().all;
     setRangeDays('all', days);
+    if (wider && !DEMO) watchPast();
     $('#allRangeName').textContent = RANGE_LABEL[days];
     const list = $('#list');
     if (!list) return;
