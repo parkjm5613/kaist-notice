@@ -189,6 +189,15 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun openExternal(url: String) = runOnUiThread { this@MainActivity.openExternal(url) }
 
+        /** 포털 주소는 앱 안 포털 화면(로그인된 상태)으로, 나머지는 외부 브라우저로 */
+        @JavascriptInterface
+        fun openPortal(url: String) = runOnUiThread {
+            if (url.startsWith(Portal.BASE + "/")) {
+                startActivity(Intent(ctx, PortalActivity::class.java).putExtra(PortalActivity.EXTRA_URL, url))
+                Ui.pageOpenedLegacy(ctx)
+            } else this@MainActivity.openExternal(url)
+        }
+
         @JavascriptInterface
         fun requestBatteryExemption() = runOnUiThread {
             if (batteryExempt()) return@runOnUiThread

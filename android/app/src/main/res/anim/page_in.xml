@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 포털 화면이 오른쪽에서 밀려 들어옴 -->
+<translate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/decelerate_cubic"
+    android:duration="300" android:fromXDelta="100%" android:toXDelta="0%" />

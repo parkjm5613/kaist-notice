@@ -257,6 +257,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     markRead: id => { if (DEMO) { const n = api.notice(id); if (n) n.read = true; } else A.markRead(String(id)); },
     checkNow: () => DEMO ? toast('미리보기에서는 확인하지 않아요') : A.checkNow(),
     open: url => DEMO ? window.open(url, '_blank', 'noopener') : A.openExternal(url),
+    // 포털 주소는 앱 안 포털 화면(로그인 유지)으로. 예전 앱이면 브라우저로
+    portal: url => (A && typeof A.openPortal === 'function') ? A.openPortal(url) : api.open(url),
     call: (fn, arg) => { if (DEMO) { toast('앱에서만 동작해요'); return; } arg === undefined ? A[fn]() : A[fn](arg); }
   };
 
@@ -522,7 +524,9 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       { duration: 280, delay: 160, easing: EASE, fill: 'backwards' });
     $('#dcontent').addEventListener('click', e => {
       const a = e.target.closest('a'); if (!a) return;
-      e.preventDefault(); const href = a.getAttribute('href'); if (href && /^https?:/i.test(href)) api.open(href);
+      e.preventDefault(); const href = a.getAttribute('href');
+      if (href && /^https:\/\/portal\.kaist\.ac\.kr\//i.test(href)) api.portal(href);
+      else if (href && /^https?:/i.test(href)) api.open(href);
     });
   }
   function closeNotice() {
@@ -559,7 +563,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   }
   document.querySelectorAll('nav button').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
   $('#back').onclick = closeNotice;
-  $('#openPortal').onclick = () => { if (state.current) api.open(state.current.url || PORTAL); };
+  $('#openPortal').onclick = () => { if (state.current) api.portal(state.current.url || PORTAL); };
   $('#refresh').onclick = () => { if (!refreshing) checkNow(); };
 
   // 지금 확인. 끝나면 목록을 다시 그리고 onDone 호출

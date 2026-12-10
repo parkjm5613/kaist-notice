@@ -34,6 +34,18 @@ object Ui {
             a.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, R.anim.hold, R.anim.sheet_out)
         }
     }
+    // ---- 포털 원문 화면: 오른쪽에서 밀려 들어오고, 뒤 화면은 살짝만 밀림 ----
+    fun pageTransitions(a: Activity) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            a.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, R.anim.page_in, R.anim.page_behind)
+            a.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, R.anim.page_back, R.anim.page_out)
+        }
+    }
+    @Suppress("DEPRECATION")
+    fun pageOpenedLegacy(caller: Activity) { if (Build.VERSION.SDK_INT < 34) caller.overridePendingTransition(R.anim.page_in, R.anim.page_behind) }
+    @Suppress("DEPRECATION")
+    fun pageClosedLegacy(a: Activity) { if (Build.VERSION.SDK_INT < 34) a.overridePendingTransition(R.anim.page_back, R.anim.page_out) }
+
     @Suppress("DEPRECATION")
     fun sheetOpenedLegacy(caller: Activity) { if (Build.VERSION.SDK_INT < 34) caller.overridePendingTransition(R.anim.sheet_in, R.anim.hold) }
     @Suppress("DEPRECATION")
