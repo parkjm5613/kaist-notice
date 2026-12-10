@@ -2,7 +2,7 @@
 <!-- 설정 화면이 아래에서 살짝 떠오르며 나타남 -->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@android:interpolator/decelerate_cubic"
-    android:duration="320">
-    <translate android:fromYDelta="8%" android:toYDelta="0%" />
+    android:duration="280">
+    <translate android:fromYDelta="3%" android:toYDelta="0%" />
     <alpha android:fromAlpha="0" android:toAlpha="1" />
 </set>
