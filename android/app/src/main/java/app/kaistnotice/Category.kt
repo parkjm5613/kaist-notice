@@ -1,6 +1,5 @@
 package app.kaistnotice
 
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -13,8 +12,7 @@ data class Category(
     val name: String,
     val criteria: String,
     /** 보수 조건: PAY_REQUIRED(보수 확인된 것만) | PAY_NOT_UNPAID(무보수 명시만 제외) | PAY_ANY(조건 없음) */
-    val pay: String,
-    val keywords: List<String>
+    val pay: String
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -22,15 +20,6 @@ data class Category(
         .put("criteria", criteria)
         .put("pay", pay)
         .put("requirePaid", pay == PAY_REQUIRED)
-        .put("keywords", JSONArray(keywords))
-
-    /** 사용자 키워드로 만든 정규식. 키워드가 없으면 null */
-    fun keywordRegex(): Regex? {
-        val parts = keywords.map { it.trim() }.filter { it.isNotEmpty() }
-            .map { kw -> kw.split(Regex("\\s+")).joinToString("\\s*") { Regex.escape(it) } }
-        if (parts.isEmpty()) return null
-        return Regex(parts.joinToString("|"), RegexOption.IGNORE_CASE)
-    }
 
     companion object {
         /** 알림 탭의 분류 버튼에 깨지지 않고 들어가는 최대 글자 수 */
@@ -53,13 +42,12 @@ data class Category(
             return String(cps, 0, cps.size).trim()
         }
 
-        /** 새로 추가하는 분류: 보수 조건 없음, 이름을 키워드로 두고, 기준은 대화로 다듬는다 */
+        /** 새로 추가하는 분류: 조건 없음. 기준은 대화로 다듬는다 (판단은 언제나 AI) */
         fun newCustom(name: String): Category = Category(
             id = "c" + System.currentTimeMillis().toString(36),
             name = name,
             criteria = "‘$name’에 해당하는 모집·안내 공지.",
-            pay = PAY_ANY,
-            keywords = listOf(name)
+            pay = PAY_ANY
         )
 
         /** 저장값 또는 AI가 준 값 → 검증된 Category. 이름이나 기준이 비면 null */
@@ -76,16 +64,7 @@ data class Category(
                     j.has("requirePaid") -> if (j.optBoolean("requirePaid")) PAY_REQUIRED else PAY_ANY
                     else -> base?.pay ?: PAY_ANY
                 }
-            val arr = j.optJSONArray("keywords")
-            val kws = mutableListOf<String>()
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val k = arr.optString(i).trim().take(20)
-                    if (k.length >= 2 && k !in kws) kws.add(k)
-                    if (kws.size >= 20) break
-                }
-            }
-            return Category(id, name, criteria, pay, kws)
+            return Category(id, name, criteria, pay)
         }
     }
 }

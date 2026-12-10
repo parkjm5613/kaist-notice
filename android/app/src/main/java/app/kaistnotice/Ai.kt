@@ -15,12 +15,14 @@ object Ai {
 
     class Msg(val role: String, val text: String)   // role: user | assistant
 
-    /** code: HTTP 상태 (네트워크 오류는 0). 한도에 걸리면 until(언제 풀리는지, epoch ms)과 daily(하루 한도인지) */
+    /** code: HTTP 상태 (네트워크 오류는 0). 한도에 도달하면 until(언제 풀리는지, epoch ms)과 daily(하루 한도인지) */
     class AiException(val code: Int, message: String, val until: Long = 0L, val daily: Boolean = false) : RuntimeException(message)
 
-    /** 한도에 걸린 동안은 AI를 부르지 않음 (공지 판단은 키워드로, 대화는 남은 시간 안내) */
+    /** 사용 한도에 도달한 동안은 AI를 부르지 않음 (공지 판단은 멈췄다가 풀리면 이어서, 대화는 남은 시간 안내) */
     fun blockedUntil(ctx: Context): Long = Store.getLong(ctx, "aiBlockedUntil").takeIf { it > System.currentTimeMillis() } ?: 0L
     fun blockedDaily(ctx: Context): Boolean = Store.getFlag(ctx, "aiBlockedDaily")
+    /** 지금 공지 판단에 AI를 쓸 수 있는지 (키가 있고 사용 한도에 도달하지 않음) */
+    fun ready(ctx: Context): Boolean = provider(ctx) != null && blockedUntil(ctx) == 0L
 
     private fun block(ctx: Context, e: AiException) {
         if (e.until <= 0L) return

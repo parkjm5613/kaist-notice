@@ -59,9 +59,9 @@ object Store {
     }
     /** 전체 공지에 보이는지 */
     fun inAll(ctx: Context, n: JSONObject, now: Long = System.currentTimeMillis()) = within(n, rangeDays(ctx, "all"), now)
-    /** 알림 탭(분류)에 보이는지: 알림 대상·확인 필요이고 그 분류의 기간 안 */
+    /** 알림 탭(항목)에 보이는지: AI가 알림 대상으로 판단했고 그 항목의 기간 안 */
     fun inMatch(ctx: Context, n: JSONObject, now: Long = System.currentTimeMillis()): Boolean =
-        (n.optBoolean("notify") || n.optBoolean("review")) && n.optString("category") in categoryIds(ctx) &&
+        n.optBoolean("notify") && n.optString("category") in categoryIds(ctx) &&
             within(n, rangeDays(ctx, n.optString("category")), now)
 
     /** 지금 있는 분류 id (삭제한 분류의 공지는 알림 탭에서 빠짐). 저장값이 같으면 다시 읽지 않음 */

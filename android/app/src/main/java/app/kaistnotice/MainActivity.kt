@@ -154,7 +154,7 @@ class MainActivity : Activity() {
         sb.append("ranges: all=${Store.rangeDays(this, "all")}d ${cats.joinToString(" ") { "${it.id}=${Store.rangeDays(this, it.id)}d" }} max=${Store.maxRangeDays(this)}d aiRange=${Store.maxCategoryRangeDays(this)}d backfillReached=${Store.getLong(this, "backfillReached")} page=${Store.getLong(this, "backfillPage")}\n")
         sb.append("ai=${ai?.label ?: "none"} prefer=${Store.aiPrefer(this)} geminiKey=${Secrets.has(this, Secrets.GEMINI_KEY)} claudeKey=${Secrets.has(this, Secrets.CLAUDE_KEY)} geminiModel=${st("geminiModel")}\n")
         sb.append("--- categories (${cats.size}) ---\n")
-        cats.forEach { sb.append("${it.id}: name=\"${it.name}\" pay=${it.pay} keywords=${it.keywords.size}\n") }
+        cats.forEach { sb.append("${it.id}: name=\"${it.name}\" pay=${it.pay}\n") }
         sb.append("--- notices ---\n")
         sb.append("stored=${notices.size} notify=${notices.count { it.optBoolean("notify") }} review=${notices.count { it.optBoolean("review") }} ")
         sb.append("byAi=${notices.count { it.optString("by") == "ai" }} byRule=${notices.count { it.optString("by") == "rule" }} aiPending=${notices.count { it.optBoolean("aiPending") }}\n")

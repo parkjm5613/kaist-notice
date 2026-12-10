@@ -47,27 +47,25 @@ object Checker {
         Portal.htmlToText(n.str("html").ifBlank { Store.readBody(ctx, n.optLong("id")) })
 
     /**
-     * AI 키를 넣었거나 분류를 추가·수정했을 때: 받아 둔 공지(검색 범위 안 전부)를 다시 판단.
-     * AI가 있으면 '다시 판단할 것'으로 표시만 하고 최신순으로 조금씩 (한도·작업 시간 때문),
-     * 없으면 키워드 규칙으로 바로. 다시 판단으로 알림 대상이 돼도 푸시 알림은 보내지 않음.
+     * AI 키를 넣었거나 항목을 추가·수정했을 때: 받아 둔 공지(항목 검색 범위 안 전부)를 다시 판단.
+     * '판단 대기'로 표시만 하고, AI를 쓸 수 있을 때 최신순으로 차례로 판단 (키워드 판단은 없음).
+     * 다시 판단으로 알림 대상이 돼도 푸시 알림은 보내지 않음.
      */
     suspend fun rejudge(ctx: Context, why: String = "ai key", onlyUnjudged: Boolean = false) = mutex.withLock {
         val app = ctx.applicationContext
         Store.setStatus(app, "rejudging", "1")
         try {
             val list = Store.loadNotices(app)
-            val hasAi = Ai.provider(app) != null
             Store.diag(app, "rejudge: start ($why, ${list.size} notices, ai=${Ai.provider(app)?.label ?: "none"})")
             val aiCut = System.currentTimeMillis() - Store.maxCategoryRangeDays(app) * 86_400_000L
             for (n in list) {
                 // 분류 검색 범위 밖(전체 공지에만 보이는 공지)은 판단하지 않음
                 if (Store.noticeMs(n).let { it in 1 until aiCut }) continue
                 if (onlyUnjudged && n.optString("by") != "list") continue     // 범위를 넓혔을 때: 목록만 받아 둔 공지만
-                if (hasAi) n.put("aiPending", true).put("rejudged", true)
-                else applyJudgement(n, Classifier.classify(app, n.str("board"), n.str("dept"), n.str("title"), bodyText(app, n)))
+                n.put("aiPending", true).put("rejudged", true).put("review", false)
             }
             Store.addNotices(app, list)
-            if (hasAi) catchUpAi(app)          // 최신 것부터 한 번 바로
+            catchUpAi(app)          // AI를 쓸 수 있으면 최신 것부터 바로
         } catch (e: Exception) {
             Store.diag(app, "rejudge: failed: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
@@ -146,7 +144,29 @@ object Checker {
         }
     }
 
+    /**
+     * 한 번만: 예전 버전이 키워드로 판단했거나(rule), AI에 보내지 않고 걸렀거나(filter), '확인 필요'로 둔 공지를
+     * 항목 검색 범위 안에서 전부 AI 판단 대기로 돌림 (푸시 알림 없음)
+     */
+    private fun migrateAiOnly(ctx: Context) {
+        if (Store.getFlag(ctx, "aiOnlyMigrated")) return
+        val aiCut = System.currentTimeMillis() - Store.maxCategoryRangeDays(ctx) * 86_400_000L
+        val list = Store.loadNotices(ctx)
+        var n = 0
+        if (Store.categories(ctx).isNotEmpty()) for (x in list) {
+            if (Store.noticeMs(x).let { it in 1 until aiCut }) continue
+            val by = x.optString("by")
+            if (by == "rule" || by == "filter" || x.optBoolean("review")) {
+                x.put("aiPending", true).put("rejudged", true).put("review", false); n++
+            }
+        }
+        if (n > 0) Store.addNotices(ctx, list)
+        Store.setFlag(ctx, "aiOnlyMigrated", true)
+        Store.diag(ctx, "migrate: ai-only judging, queued $n notices")
+    }
+
     private fun fetch(ctx: Context): String {
+        migrateAiOnly(ctx)
         val known = Store.knownIds(ctx)
         val firstRun = known.isEmpty()
         val maxKnown = known.maxOrNull() ?: 0L
@@ -172,8 +192,8 @@ object Checker {
         }
         Store.addNotices(ctx, processed)
         Store.addKnown(ctx, newRows.keys)
-        if (processed.isNotEmpty()) Store.diag(ctx, "check: new=${processed.size} notify=$hits review=${processed.count { it.optBoolean("review") }}")
-        // AI를 못 불러 키워드로만 판단한 공지를, AI를 다시 쓸 수 있게 되면 AI로 다시 판단
+        if (processed.isNotEmpty()) Store.diag(ctx, "check: new=${processed.size} notify=$hits waiting=${processed.count { it.optBoolean("aiPending") }}")
+        // AI를 못 써서 판단을 미뤄 둔 공지를, AI를 쓸 수 있게 되면 판단
         try { catchUpAi(ctx) } catch (e: SessionExpired) {} catch (e: Exception) {
             Store.diag(ctx, "ai catch-up: ${e.javaClass.simpleName}: ${e.message}")
         }
@@ -183,33 +203,45 @@ object Checker {
         } catch (e: Exception) {
             Store.diag(ctx, "backfill: ${e.javaClass.simpleName}: ${e.message}")
         }
-        return "새 공지 ${processed.size}개 · 알림 ${hits}개"
+        val waiting = processed.count { it.optBoolean("aiPending") }
+        return "새 공지 ${processed.size}개 · 알림 ${hits}개" + if (waiting > 0) " · AI 판단 대기 ${waiting}개" else ""
     }
 
-    private const val CATCH_UP_PER_RUN = 30
+    /** 판단 대기 공지를 한 번 확인할 때 판단하는 시간 (작업 시간 제한 10분 안에서) */
+    private const val CATCH_UP_BUDGET_MS = 180_000L
 
     /**
-     * 키워드로만 판단된 공지(aiPending)를 AI로 다시 판단. 한도가 풀려 있을 때만, 최신순으로.
-     * 다시 판단해서 새로 알림 대상이 된 '새 공지'(과거 채우기가 아닌 것)는 그때 알림을 보냄.
+     * AI를 못 써서 판단을 미뤄 둔 공지(aiPending)를 AI로 판단. AI를 쓸 수 있을 때만, 최신순으로.
+     * 사용 한도에 도달하면 그 자리에서 멈추고 다음 확인 때 이어서 함 (빠지는 공지 없음).
+     * 새로 알림 대상이 된 '새 공지'(과거 채우기·다시 판단이 아닌 것)는 그때 알림을 보냄.
      */
     private fun catchUpAi(ctx: Context) {
-        if (Ai.provider(ctx) == null || Ai.blockedUntil(ctx) > 0L) return
-        val aiCut = System.currentTimeMillis() - Store.maxCategoryRangeDays(ctx) * 86_400_000L
+        if (!Ai.ready(ctx) || Store.categories(ctx).isEmpty()) return
+        val start = System.currentTimeMillis()
+        val aiCut = start - Store.maxCategoryRangeDays(ctx) * 86_400_000L
+        // 오류가 거듭 난 공지는 뒤로 (한 공지 때문에 나머지가 막히지 않게)
         val pending = Store.loadNotices(ctx).filter { it.optBoolean("aiPending") && Store.noticeMs(it).let { t -> t == 0L || t >= aiCut } }
-            .sortedByDescending { it.optLong("id") }.take(CATCH_UP_PER_RUN)
+            .sortedWith(compareBy<JSONObject> { it.optInt("aiTries") }.thenByDescending { it.optLong("id") })
         if (pending.isEmpty()) return
         val updated = mutableListOf<JSONObject>()
-        var notified = 0
+        var notified = 0; var judged = 0; var failsInRow = 0
         for (n in pending) {
+            if (System.currentTimeMillis() - start > CATCH_UP_BUDGET_MS) break
             if (n.optBoolean("noBody") || bodyText(ctx, n).isBlank()) {      // 본문이 없으면(목록만 받았거나 정리됨) 본문부터
                 val d = try { Portal.detail(ctx, n.optLong("id")) } catch (e: SessionExpired) { throw e } catch (e: Exception) { null }
                 d?.str("pstCn")?.takeIf { it.isNotBlank() }?.let { n.put("html", it); n.remove("noBody") }
             }
             val j = Classifier.classify(ctx, n.str("board"), n.str("dept"), n.str("title"), bodyText(ctx, n))
-            if (j.aiPending) break      // 또 한도에 걸림 → 다음 확인 때 이어서
+            if (j.aiPending) {
+                if (!Ai.ready(ctx)) break                 // 사용 한도 도달 → 멈춤, 다음 확인 때 이어서
+                n.put("aiTries", n.optInt("aiTries") + 1); updated.add(n)
+                if (++failsInRow >= 3) break              // 네트워크 문제 등 → 다음 확인 때
+                continue
+            }
+            failsInRow = 0; judged++
             val wasNotify = n.optBoolean("notify")
             applyJudgement(n, j)
-            n.put("aiPending", false)
+            n.put("aiPending", false).remove("aiTries")
             if (j.notify && !wasNotify && !n.optBoolean("past") && !n.optBoolean("rejudged")) {
                 n.put("read", false)
                 Notifier.notice(ctx, n); notified++
@@ -217,7 +249,7 @@ object Checker {
             updated.add(n)
         }
         Store.addNotices(ctx, updated)
-        Store.diag(ctx, "ai catch-up: judged=${updated.size}/${pending.size} newlyNotified=$notified")
+        Store.diag(ctx, "ai catch-up: judged=$judged/${pending.size} newlyNotified=$notified${if (!Ai.ready(ctx)) " (ai unavailable, paused)" else ""}")
     }
 
     /** 목록 한 줄 → 본문을 받아 판단까지 한 공지. 삭제됐거나 본문을 못 받으면 null */
@@ -307,7 +339,10 @@ object Checker {
                 if (t in 1 until cutoff) { Store.setLong(ctx, "backfillReached", t); stop = true; break }
                 if (id == 0L || r.str("delYn") == "Y" || id in known) continue
                 if (System.currentTimeMillis() > deadline) { pageDone = false; stop = true; break }
-                if (t == 0L || t >= aiCut) {
+                if ((t == 0L || t >= aiCut) && !Ai.ready(ctx)) {
+                    // AI를 못 쓰는 동안은 판단하지 않고 목록만 받아 '판단 대기'로 (쓸 수 있을 때 판단)
+                    done.add(lightNotice(r).put("aiPending", true)); listed++
+                } else if (t == 0L || t >= aiCut) {
                     if (judged >= BACKFILL_AI_MAX) { pageDone = false; stop = true; break }
                     buildNotice(ctx, id, r, past = true)?.let { done.add(it) }; judged++
                 } else {

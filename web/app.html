@@ -59,13 +59,13 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .ttl { flex: 1; position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; }
   .top .ttl h1 { flex: none; }
   /* 전체 공지 검색 범위 (제목 옆) */
-  #allRange { display: inline-flex; align-items: center; gap: 2px; margin-top: 4px; padding: 6px 8px 6px 11px; border-radius: 11px; background: var(--soft);
+  #allRange { display: inline-flex; align-items: center; gap: 2px; margin: 4px 0 0 auto; padding: 6px 8px 6px 11px; border-radius: 11px; background: var(--soft);
     font-size: 14px; font-weight: 650; color: var(--sub); transition: background-color .2s ease, opacity .2s ease; }
   #allRange[hidden] { display: none; }
   #allRange:active { background: var(--seg-on); }
   #allRange svg { width: 16px; height: 16px; transition: transform .2s ease; }
   #allRange.open svg { transform: rotate(180deg); }
-  #allMenu { top: 46px; left: 0; right: auto; min-width: 150px; transform-origin: top left; }
+  #allMenu { top: 46px; left: auto; right: 0; min-width: 150px; transform-origin: top right; }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 <div class="top">
@@ -93,7 +93,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 <style>
   main { padding: 6px 16px 80px; }
   .seg { position: relative; display: flex; gap: 4px; padding: 4px; margin: 14px 0 4px; background: var(--soft); border-radius: 14px;
-    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+    touch-action: pan-x; /* 옆으로 넘기는 동안 위아래 스크롤·당겨서 새로고침 잠금 */ }
   .seg::-webkit-scrollbar { display: none; }
   .seg .pill { top: 4px; bottom: 4px; border-radius: 10px; background: var(--seg-on); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
   .seg button { position: relative; z-index: 1; flex: 1 0 auto; padding: 9px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .25s ease; }
@@ -443,9 +444,9 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 
   // 미리보기용 항목 (앱에는 기본 항목이 없고, 전부 사용자가 만듦)
   const DEMO_CATS = [
-    { id: 'c1', name: '근로장학', pay: 'not_unpaid', requirePaid: false, keywords: ['근로장학', '학생근로', '사무 보조'],
+    { id: 'c1', name: '근로장학', pay: 'not_unpaid', requirePaid: false,
       criteria: '교내에서 돈을 버는 근로·보조 일자리 모집.' },
-    { id: 'c2', name: '멘토·튜터', pay: 'required', requirePaid: true, keywords: ['멘토', '튜터', '조교', 'TA'],
+    { id: 'c2', name: '멘토·튜터', pay: 'required', requirePaid: true,
       criteria: '캠프·수업에서 가르치거나 돕는 쪽으로 참여하는 유급 역할 모집. 멘티·참가자 모집은 제외.' }
   ];
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -459,9 +460,9 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
         html: '<p>1월 겨울 과학캠프에서 고등학생 참가자를 지도할 재학생 멘토를 모집합니다.</p><ul><li>기간: 1월 13일 ~ 1월 16일 (3박 4일)</li><li>역할: 조별 실험 지도, 생활 지도</li><li>활동비: 40만원 (숙식 제공)</li></ul><p>지원: <a href="https://example.com">신청서 링크</a></p>' },
       { id: 9003, category: 'c2', notify: true, read: true, title: '봄학기 기초필수 과목 학습 튜터 모집 (학부생 지원 가능)', dept: '교육혁신팀', board: '학사공지', date: '2026.12.08 11:05:00', role: '새내기 기초과목 튜터', pay: '시간당 15,000원', deadline: '12월 15일', reason: '학부생 튜터 모집, 수당 명시', by: 'ai', paid: true, attachments: 0,
         html: '<p>봄학기 기초필수 과목 튜터를 모집합니다. 수당은 시간당 15,000원입니다.</p>' },
-      { id: 9006, category: 'c2', notify: false, review: true, read: true, title: '창의학습관 학습 도우미 모집 (봉사시간 인정)', dept: '학생지원팀', board: '학사공지', date: '2026.12.10 08:30:00', reason: 'AI는 해당 없음으로 봤어요: 봉사시간만 인정되고 보수 언급 없음 (키워드로는 해당돼 확인 필요)', by: 'ai', engine: 'Gemini', paid: true, attachments: 0, html: '<p>학습 도우미를 모집합니다. 봉사시간이 인정됩니다.</p>' },
+      { id: 9006, category: 'none', notify: false, read: true, title: '창의학습관 학습 도우미 모집 (봉사시간 인정)', dept: '학생지원팀', board: '학사공지', date: '2026.12.10 08:30:00', reason: '봉사시간만 인정되고 보수 언급 없음', by: 'ai', engine: 'Gemini', paid: true, attachments: 0, html: '<p>학습 도우미를 모집합니다. 봉사시간이 인정됩니다.</p>' },
       { id: 9002, category: 'none', notify: false, read: true, title: '신입생 멘토링 프로그램 멘티 모집', dept: '학생상담센터', board: '행사공지', date: '2026.12.08 09:00:00', reason: '멘티(교육을 받는 쪽) 모집이라 제외', by: 'ai', paid: null, attachments: 0, html: '<p>신입생 멘티를 모집합니다.</p>' },
-      { id: 9001, category: 'none', notify: false, read: true, title: '학술정보관 동계 운영시간 변경 안내', dept: '학술정보팀', board: '일반공지', date: '2026.12.07 14:22:00', reason: '키워드 사전필터 불통과', by: 'filter', paid: null, attachments: 0, html: '<p>동계 운영시간이 변경됩니다.</p>' }
+      { id: 9001, category: 'none', notify: false, read: true, title: '학술정보관 동계 운영시간 변경 안내', dept: '학술정보팀', board: '일반공지', date: '2026.12.07 14:22:00', reason: '항목에 해당하지 않음', by: 'ai', engine: 'Gemini', paid: null, attachments: 0, html: '<p>동계 운영시간이 변경됩니다.</p>' }
     ],
     status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, aiEngine: 'Gemini', interval: 15, versionCode: 0, versionName: 'preview', ranges: { all: 7, categories: { c1: 30, c2: 30 } }, portalId: 'sample', theme: 'system', categories: clone(DEMO_CATS), aiPrefer: 'gemini' }
   };
@@ -654,7 +655,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     else if (s.state === 'loginFailed') b.push(banner('good', '자동 로그인에 실패했어요.', 'openLoginTest', '과정 보기'));
     if (s.configured && !s.batteryExempt) b.push(banner('good', '배터리 최적화를 해제하면 밤에도 제때 확인해요.', 'requestBatteryExemption', '해제'));
     if (state.tab !== 'settings') {     // AI 검토 안내는 알림·전체 공지 탭에만
-      if (s.rejudging) b.push(banner('good', 'AI가 받아 둔 공지를 새 기준으로 다시 보고 있어요.'));
+      if (!DEMO && cats().length && !s.aiEnabled) b.push(banner('good', 'AI 키를 넣으면 항목에 맞는 공지를 찾기 시작해요.', 'openKeySetup', '키 입력'));
+      else if (s.rejudging) b.push(banner('good', 'AI가 받아 둔 공지를 새 기준으로 다시 보고 있어요.'));
       else if (s.aiEnabled && s.aiPendingCount > 0) b.push(banner('good', s.aiBlockedUntil > Date.now()
         ? 'AI 한도가 풀리면 공지 ' + s.aiPendingCount + '개를 다시 검토할게요.'
         : 'AI가 공지 ' + s.aiPendingCount + '개를 차례로 다시 검토하고 있어요.'));
@@ -665,7 +667,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   }
 
   // 알림 탭: 분류 검색 범위 안의 알림 대상·확인 필요 / 전체 공지: 전체 공지 검색 범위 안 (범위 판단은 앱이 함)
-  const inMatch = n => n.inMatch !== undefined ? n.inMatch : (n.notify || n.review);
+  const inMatch = n => n.inMatch !== undefined ? n.inMatch : !!n.notify;
   const inAll = n => n.inAll !== undefined ? n.inAll : true;
   // 지운 항목의 공지는 알림 탭에서 뺌
   const matchList = () => state.notices.filter(n => inMatch(n) && catById(n.category));
@@ -864,7 +866,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     $('#dbody').innerHTML =
       '<div style="padding:0 2px">' + catHtml(n) + '</div>' +
       '<div class="dtitle">' + esc(n.title) + '</div>' +
-      (n.category !== 'none' || n.by === 'ai' ? '<div class="panel"><div class="ptitle">' + (n.by === 'ai' ? (n.review ? '확인 필요 · ' : '') + (n.engine || 'AI') + ' 판단' : '키워드 판단') + '</div><div class="kv">' + kv.join('') + '</div></div>' : '') +
+      (n.by === 'ai' ? '<div class="panel"><div class="ptitle">' + esc(n.engine || 'AI') + ' 판단</div><div class="kv">' + kv.join('') + '</div></div>'
+        : n.aiPending ? '<div class="panel"><div class="ptitle">AI 판단 대기 · AI를 쓸 수 있을 때 판단해요</div></div>' : '') +
       '<div class="panel"><div class="kv">' + meta.join('') + '</div></div>' +
       '<div class="panel content" id="dcontent">' + (n.html ? sanitize(n.html)
         : (A && typeof A.loadBody === 'function' ? '<p style="color:var(--faint)">본문을 불러오는 중…</p>' : '<p style="color:var(--faint)">본문이 없어요.</p>')) + '</div>';
@@ -970,7 +973,10 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     ptr.style.transform = ''; ptr.style.opacity = ''; ptrSvg.style.transform = ''; ring.style.strokeDashoffset = '';
     ptr.classList.remove('ready', 'loading');
   }
-  addEventListener('touchstart', e => { startY = (canPull() && e.touches.length === 1) ? e.touches[0].clientY : null; }, { passive: true });
+  addEventListener('touchstart', e => {
+    const onChips = e.target.closest && e.target.closest('.seg, .mseg');
+    startY = (canPull() && !onChips && e.touches.length === 1) ? e.touches[0].clientY : null;
+  }, { passive: true });
   addEventListener('touchmove', e => {
     if (startY === null) return;
     const dy = e.touches[0].clientY - startY;
@@ -1043,14 +1049,16 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const chatCat = () => catById(chat.cat) || cats()[0];
   const PAY_LABEL = { required: '보수 있는 공지만', not_unpaid: '무보수 명시만 제외', any: '보수 조건 없음' };
   const payOf = c => c.pay || (c.requirePaid ? 'required' : 'any');
+  // 만든 뒤 대화로 기준을 아직 정하지 않은 항목
+  const untouched = c => payOf(c) === 'any' && /^‘.*’에 해당하는 모집·안내 공지\.$/.test(c.criteria || '');
 
   function critHtml() {
-    const c = chatCat(), kw = (c.keywords || []).length;
+    const c = chatCat();
     return '<div class="lab"><span>지금 찾는 공지</span></div>' +
       '<div class="nm" style="--dot:' + catColor(c.id) + '">' + esc(c.name) + '</div>' +
       '<div class="ds">' + esc(c.criteria) + '</div>' +
-      '<div class="facts"><span class="fact dim">' + PAY_LABEL[payOf(c)] + '</span>' +
-      '<span class="fact dim">' + (kw ? '키워드 ' + kw + '개' : '키워드 없음') + '</span></div>';
+      (untouched(c) ? '<div class="facts"><span class="fact dim">조건 없음</span></div>'
+        : payOf(c) !== 'any' ? '<div class="facts"><span class="fact dim">' + PAY_LABEL[payOf(c)] + '</span></div>' : '');
   }
   function msgHtml(m, last) {
     if (m.role === 'user') return '<div class="msg me">' + fmt(m.text) + '</div>';
@@ -1088,7 +1096,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     tickBlock();
   }
 
-  // ---------- 사용 한도 (AI가 잠시 막혔을 때 남은 시간) ----------
+  // ---------- 사용 한도 (AI 사용 한도에 도달했을 때 남은 시간) ----------
   function activeBlock() {
     const until = Math.max((chat.block && chat.block.until) || 0, state.status.aiBlockedUntil || 0);
     if (until <= Date.now()) return null;
@@ -1110,7 +1118,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   function limitHtml() {
     const b = activeBlock();
     if (!b) {
-      // 막혔다가 풀렸고, 마지막 질문에 답이 없으면 다시 보내기
+      // 한도에 도달했다가 풀렸고, 마지막 질문에 답이 없으면 다시 보내기
       const last = chat.msgs[chat.msgs.length - 1];
       return chat.block && last && last.role === 'user' && !chat.pending
         ? '<div class="limit"><span><b>다시 보낼 수 있어요</b>사용 한도가 풀렸어요.</span><button class="sbtn" data-act="resendChat">다시 보내기</button></div>' : '';
@@ -1120,7 +1128,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     const C = 2 * Math.PI * 12, off = b.daily ? 0 : C * (1 - Math.min(1, left / total));
     return '<div class="limit"><svg class="ring" viewBox="0 0 30 30"><circle class="bg" cx="15" cy="15" r="12"/>' +
       '<circle class="fg" cx="15" cy="15" r="12" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"/></svg>' +
-      '<span><b>' + esc(b.engine) + ' 사용 한도에 걸렸어요</b><em id="limitLeft" style="font-style:normal">' +
+      '<span><b>' + esc(b.engine) + ' 사용 한도에 도달했어요</b><em id="limitLeft" style="font-style:normal">' +
       (b.daily ? '오늘 무료 한도를 다 썼어요. ' + whenText(b.until) + '에 풀려요.' : '약 ' + leftText(left) + ' 뒤에 다시 보낼 수 있어요.') + '</em></span></div>';
   }
   // 1초마다 남은 시간만 고쳐 쓰고, 풀리면 다시 그림
@@ -1315,7 +1323,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     if (rn.mode === 'add') {
       let r;
       if (DEMO) {
-        const c = { id: 'c' + Date.now().toString(36), name, criteria: '‘' + name + '’에 해당하는 모집·안내 공지.', pay: 'any', requirePaid: false, keywords: [name] };
+        const c = { id: 'c' + Date.now().toString(36), name, criteria: '‘' + name + '’에 해당하는 모집·안내 공지.', pay: 'any', requirePaid: false };
         state.status.categories = cats().concat([c]); r = { id: c.id };
       } else r = applyCats(A.addCategory(name));
       if (r.error) { toast(r.error, 'warn'); return; }
@@ -1377,7 +1385,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     return { all: r.all || 7, categories: r.categories || {} };
   }
   const rangeOf = id => id === 'all' ? ranges().all : (ranges().categories[id] || 30);
-  const RANGE_WARN = 'AI를 많이 써서 사용 한도에 걸릴 수 있어요.';
+  const RANGE_WARN = '토큰을 많이 사용해 한도에 도달할 수 있어요.';
   function rangeRow(id, name, color) {
     const cur = rangeOf(id), choices = id === 'all' ? RANGE_CHOICES_ALL : RANGE_CHOICES;
     return '<div class="rgrow"><div class="rgname">' + (color ? '<i style="--dot:' + color + '"></i>' : '') + esc(name) + '</div>' +
@@ -1488,7 +1496,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     const blocked = u.blockedUntil > Date.now();
     const gem = u.engine === 'Gemini';
     const hero = blocked
-      ? '<div class="uhero"><i class="dot warn"></i><span><b>사용 한도에 걸렸어요</b><span id="ugLeft">' +
+      ? '<div class="uhero"><i class="dot warn"></i><span><b>사용 한도에 도달했어요</b><span id="ugLeft">' +
           (u.blockedDaily ? '오늘 무료 한도를 다 썼어요 · ' + whenText(u.blockedUntil) + '에 풀려요' : '약 ' + leftText(u.blockedUntil - Date.now()) + ' 뒤에 풀려요') + '</span></span></div>'
       : '<div class="uhero"><i class="dot ok"></i><span><b>사용 가능</b><span>지금 AI가 공지를 판단하고 있어요</span></span></div>';
     const r = (k, v) => row(k, '<span class="v mono">' + v + '</span>');
@@ -1497,7 +1505,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       '<div class="sect">사용 중인 AI</div><div class="group">' +
         r('AI', esc(u.engine)) + r('공지 판단 모델', esc(u.judgeModel || '-')) + r('대화 모델', esc(u.chatModel || '-')) + '</div>' +
       '<div class="sect">오늘 사용량' + (gem ? ' · ' + whenText(u.resetAt) + ' 초기화' : '') + '</div><div class="group">' +
-        r('요청', nf(u.today.req) + '회') + r('입력 토큰', nf(u.today.in)) + r('출력 토큰', nf(u.today.out)) + r('한도에 걸린 횟수', nf(u.today.lim) + '회') + '</div>' +
+        r('요청', nf(u.today.req) + '회') + r('입력 토큰', nf(u.today.in)) + r('출력 토큰', nf(u.today.out)) + r('한도에 도달한 횟수', nf(u.today.lim) + '회') + '</div>' +
       '<div class="sect">최근 7일</div><div class="group">' +
         r('요청', nf(u.week.req) + '회') + r('토큰 합계', nf((u.week.in || 0) + (u.week.out || 0))) + '</div>' +
       '<div class="sect">검토 대기</div><div class="group">' + r('AI 검토를 기다리는 공지', nf(u.pending) + '개') + '</div>' +

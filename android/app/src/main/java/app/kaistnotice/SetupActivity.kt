@@ -30,6 +30,8 @@ import kotlinx.coroutines.launch
  * 입력값은 Keystore로 암호화해 폰에만 저장. 화면 캡처·최근 앱 미리보기 차단(FLAG_SECURE).
  */
 class SetupActivity : Activity() {
+    private val GEMINI_KEY_URL = "https://aistudio.google.com/app/apikey"
+
     companion object {
         /** true면 Claude API 키만 입력하는 짧은 화면 */
         const val EXTRA_KEY_ONLY = "key_only"
@@ -62,7 +64,7 @@ class SetupActivity : Activity() {
             setLineSpacing(0f, 1.15f)
         }.also { col.addView(it) }
         fun section(t: String) = text(t, 13f, Ui.faint(ctx), bold = true, top = 30)
-        fun label(t: String, sub: String? = null, optional: Boolean = false) {
+        fun label(t: String, sub: String? = null, optional: Boolean = false): TextView? {
             if (optional) {
                 // 제목은 굵게, '(선택)'은 흐린 보통 글씨
                 val sb = SpannableStringBuilder(t).append("  (선택)")
@@ -70,8 +72,9 @@ class SetupActivity : Activity() {
                 sb.setSpan(ForegroundColorSpan(Ui.faint(ctx)), t.length, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 text("", 14f, Ui.ink(ctx), top = 18).text = sb
             } else text(t, 14f, Ui.ink(ctx), bold = true, top = 18)
-            if (sub != null) text(sub, 12.5f, Ui.faint(ctx), top = 2)
+            val subView = if (sub != null) text(sub, 12.5f, Ui.faint(ctx), top = 2) else null
             col.addView(android.view.View(ctx), LinearLayout.LayoutParams(1, px(8)))
+            return subView
         }
         fun addField(f: EditText) = col.addView(f, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         fun addButton(b: android.widget.Button, top: Int) =
@@ -79,7 +82,17 @@ class SetupActivity : Activity() {
         fun saved(name: String) = Secrets.has(ctx, name)
 
         fun aiFields() {
-            label("Gemini API 키", if (saved(Secrets.GEMINI_KEY)) "저장돼 있어요 · 바꿀 때만 입력" else "aistudio.google.com에서 무료로 받을 수 있어요", optional = true)
+            // 발급 주소 (꾹 누르면 복사). 공식 문서의 키 발급 페이지: https://aistudio.google.com/app/apikey
+            val gSub = label("Gemini API 키", (if (saved(Secrets.GEMINI_KEY)) "저장돼 있어요 · 바꿀 때만 입력\n" else "") +
+                "aistudio.google.com/app/apikey에서 발급할 수 있어요", optional = true)
+            gSub?.setOnLongClickListener { v ->
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Gemini API 키 발급", GEMINI_KEY_URL))
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                // 안드로이드 13부터는 시스템이 복사 알림을 띄움
+                if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(ctx, "링크를 복사했어요", Toast.LENGTH_SHORT).show()
+                true
+            }
             geminiField = Ui.field(ctx, "AQ.…", password = true).also { addField(it) }
             label("Claude API 키", if (saved(Secrets.CLAUDE_KEY)) "저장돼 있어요 · 바꿀 때만 입력" else null, optional = true)
             keyField = Ui.field(ctx, "sk-ant-…", password = true).also { addField(it) }
