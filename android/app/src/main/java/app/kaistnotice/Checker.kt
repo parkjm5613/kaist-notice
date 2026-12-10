@@ -39,7 +39,15 @@ object Checker {
                 Store.setStatus(app, "state", "blocked")
                 return "로그인 정보 확인 필요"
             }
+            // 방금 로그인에 성공했는데도 '로그인 안 됨'이면 포털 쪽 문제 → 로그인 반복(인증 메일 폭탄) 방지
+            if (System.currentTimeMillis() - Store.getLong(app, "lastLoginOk") < 20 * 60_000L) {
+                Store.setStatus(app, "state", "error")
+                Store.setStatus(app, "lastError", "${Store.now()} 로그인 직후에도 포털이 응답하지 않음 (${e.message})")
+                Store.diag(app, "로그인 20분 안에 다시 세션 오류: ${e.message} → 재로그인 생략")
+                return "포털 응답 오류"
+            }
             val login = headlessLogin(app)
+            if (login.ok) Store.setLong(app, "lastLoginOk", System.currentTimeMillis())
             Store.setStatus(app, "lastLogin", "${Store.now()} ${if (login.ok) "성공" else "실패: ${login.reason}"}")
             if (!login.ok) {
                 if (login.badCredentials) Store.setFlag(app, "loginBlocked", true)

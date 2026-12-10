@@ -42,6 +42,7 @@ class LoginTestActivity : Activity() {
         scope.launch {
             val r = LoginDriver(this@LoginTestActivity, web).run()
             if (r.ok) {
+                Store.setLong(this@LoginTestActivity, "lastLoginOk", System.currentTimeMillis())
                 bar.setTextColor(Ui.OK)
                 bar.text = "✓ 로그인 성공 — 공지 확인을 시작합니다. 뒤로 가기로 닫으세요."
                 Store.setFlag(this@LoginTestActivity, "loginBlocked", false)

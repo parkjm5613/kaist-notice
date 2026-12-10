@@ -24,7 +24,8 @@ object Portal {
     fun detailUrl(id: Long) = "$BASE/wz/api/board/recents/$id"
     fun viewUrl(boardNo: Long, id: Long) = "$BASE/kaist/portal/board/ntc/$boardNo#$id"
 
-    private fun get(ctx: Context, url: String): String {
+    /** authProbe=true(목록 API): 4xx/5xx JSON 응답도 '로그인 안 됨'으로 본다. 포털은 세션이 없을 때 500을 돌려준다. */
+    private fun get(ctx: Context, url: String, authProbe: Boolean = false): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.instanceFollowRedirects = false // 로그인 페이지로 튕기면 = 세션 만료
@@ -42,7 +43,11 @@ object Portal {
                 if (body.contains("서비스 이용에 불편을 드려 죄송합니다")) throw DeletedPost()
                 throw SessionExpired("JSON 아님 (HTTP $code)")
             }
-            if (code >= 400) throw RuntimeException("포털 HTTP $code")
+            if (code >= 400) {
+                Store.diag(ctx, "포털 응답 HTTP $code (${url.substringAfter("/wz/api/")}): ${body.take(200).replace('\n', ' ')}")
+                if (authProbe) throw SessionExpired("HTTP $code")
+                throw RuntimeException("포털 HTTP $code")
+            }
             return body
         } finally {
             conn.disconnect()
@@ -51,7 +56,7 @@ object Portal {
 
     /** 공지 목록 한 페이지 (10개). 오래된 순서가 아니라 최신 순서. */
     fun listPage(ctx: Context, page: Int): List<JSONObject> {
-        val root = JSONObject(get(ctx, listUrl(page)))
+        val root = JSONObject(get(ctx, listUrl(page), authProbe = true))
         val arr: JSONArray = root.optJSONArray("data") ?: JSONArray()
         return List(arr.length()) { arr.getJSONObject(it) }
     }

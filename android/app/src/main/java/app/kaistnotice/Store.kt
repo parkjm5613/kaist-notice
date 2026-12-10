@@ -79,6 +79,9 @@ object Store {
     fun setFlag(ctx: Context, key: String, value: Boolean) = prefs(ctx).edit().putBoolean("fl_$key", value).apply()
     fun getFlag(ctx: Context, key: String): Boolean = prefs(ctx).getBoolean("fl_$key", false)
 
+    fun setLong(ctx: Context, key: String, value: Long) = prefs(ctx).edit().putLong("lg_$key", value).apply()
+    fun getLong(ctx: Context, key: String): Long = prefs(ctx).getLong("lg_$key", 0L)
+
     fun intervalMin(ctx: Context): Int = prefs(ctx).getInt("interval", 15).coerceAtLeast(15)
     fun setIntervalMin(ctx: Context, v: Int) = prefs(ctx).edit().putInt("interval", v.coerceIn(15, 180)).apply()
 
