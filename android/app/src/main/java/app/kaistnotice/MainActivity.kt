@@ -154,7 +154,7 @@ class MainActivity : Activity() {
         sb.append("ranges: all=${Store.rangeDays(this, "all")}d ${cats.joinToString(" ") { "${it.id}=${Store.rangeDays(this, it.id)}d" }} max=${Store.maxRangeDays(this)}d aiRange=${Store.maxCategoryRangeDays(this)}d backfillReached=${Store.getLong(this, "backfillReached")} page=${Store.getLong(this, "backfillPage")}\n")
         sb.append("ai=${ai?.label ?: "none"} prefer=${Store.aiPrefer(this)} geminiKey=${Secrets.has(this, Secrets.GEMINI_KEY)} claudeKey=${Secrets.has(this, Secrets.CLAUDE_KEY)} geminiModel=${st("geminiModel")}\n")
         sb.append("--- categories (${cats.size}) ---\n")
-        cats.forEach { sb.append("${it.id}: name=\"${it.name}\" pay=${it.pay} keywords=${it.keywords.size} default=${it.rulesDefault}\n") }
+        cats.forEach { sb.append("${it.id}: name=\"${it.name}\" pay=${it.pay} keywords=${it.keywords.size}\n") }
         sb.append("--- notices ---\n")
         sb.append("stored=${notices.size} notify=${notices.count { it.optBoolean("notify") }} review=${notices.count { it.optBoolean("review") }} ")
         sb.append("byAi=${notices.count { it.optString("by") == "ai" }} byRule=${notices.count { it.optString("by") == "rule" }} aiPending=${notices.count { it.optBoolean("aiPending") }}\n")
@@ -315,10 +315,6 @@ class MainActivity : Activity() {
             }.start()
         }
 
-        /** 예전 화면용 (교육 활동 대화) */
-        @JavascriptInterface
-        fun claudeChat(reqId: String, historyJson: String) = chatCategory(reqId, Category.TEACH_ID, historyJson)
-
         private fun categoriesJson(extra: JSONObject = JSONObject()): String {
             val arr = JSONArray()
             Store.categories(ctx).forEach { arr.put(it.toJson()) }
@@ -350,26 +346,11 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun deleteCategory(id: String): String {
-            if (Store.categories(ctx).size > 1) {
-                Store.removeCategory(ctx, id)
-                Store.diag(ctx, "category deleted: $id")
-            }
+            Store.removeCategory(ctx, id)
+            Store.diag(ctx, "category deleted: $id")
+            Thread { Store.prune(ctx) }.start()      // 범위가 좁아졌을 수 있음
             return categoriesJson()
         }
-
-        /** 기본 분류(교내 근로·교육 활동)를 처음 상태로 */
-        @JavascriptInterface
-        fun resetCategoryById(id: String): String {
-            Category.defaultOf(id)?.let { Store.putCategory(ctx, it) }
-            return categoriesJson()
-        }
-
-        /** 예전 화면용 */
-        @JavascriptInterface
-        fun resetCategory(): String { resetCategoryById(Category.TEACH_ID); return (Store.category(ctx, Category.TEACH_ID) ?: Category.TEACH).toJson().toString() }
-
-        @JavascriptInterface
-        fun setCategoryName(name: String): String { renameCategory(Category.TEACH_ID, name); return (Store.category(ctx, Category.TEACH_ID) ?: Category.TEACH).toJson().toString() }
 
         @JavascriptInterface
         fun openLoginTest() = runOnUiThread { startActivity(Intent(ctx, LoginTestActivity::class.java)); Ui.sheetOpenedLegacy(ctx) }

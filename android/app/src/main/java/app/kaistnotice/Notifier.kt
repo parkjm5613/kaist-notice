@@ -50,8 +50,7 @@ object Notifier {
 
     fun label(ctx: Context, category: String): String {
         val name = Store.category(ctx, category)?.name ?: "공지"
-        val icon = when (category) { Category.WORK_ID -> "💰"; Category.TEACH_ID -> "🧑‍🏫"; else -> "📌" }
-        return "$icon $name"
+        return "📌 $name"
     }
 
     fun notice(ctx: Context, n: JSONObject) {

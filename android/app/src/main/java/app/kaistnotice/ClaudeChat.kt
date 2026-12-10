@@ -20,12 +20,7 @@ object ClaudeChat {
             Category.PAY_NOT_UNPAID -> "not_unpaid (무보수가 명시된 공지만 빼고 알림)"
             else -> "any (보수 조건 없음)"
         }
-        val kwLine = when {
-            cur.keywords.isNotEmpty() -> cur.keywords.joinToString(", ")
-            cur.id == Category.WORK_ID -> "(기본) 근로장학, 학생근로, 아르바이트, 사무·연구 보조 등"
-            cur.id == Category.TEACH_ID -> "(기본) 조교, TA, 튜터, 멘토, 강사, 운영요원, 스태프, 진행요원, 도우미, 서포터즈"
-            else -> "(없음)"
-        }
+        val kwLine = cur.keywords.joinToString(", ").ifBlank { "(없음)" }
         val otherLine = others.filter { it.id != cur.id }.joinToString(", ") { "「${it.name}」" }.ifBlank { "(없음)" }
         return """너는 'KAIST 공지 알리미' 안드로이드 앱 안의 도우미다. 사용자는 KAIST 학부 1학년이다.
 이 앱은 KAIST 포털 공지를 주기적으로 읽어, 사용자가 정한 분류에 맞는 공지가 올라오면 알림을 보낸다.

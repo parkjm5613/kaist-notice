@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KAIST 공지 알리미</title>
-<meta name="claude:search" content="안드로이드 앱 'KAIST 공지 알리미'의 화면입니다. 포털 공지 중 교내 근로와 유급 조교·튜터·멘토 모집만 골라 둥근 카드 목록으로 보여 주고, 누르면 공지 본문과 판단 근거를 보여 줍니다. 설정에서 Claude와 대화해 두 번째 분류의 찾는 기준을 바꾸고, 알림 탭에서 분류 이름을 꾹 눌러 바꿀 수 있습니다. 무채색 바탕에 떠 있는 하단 탭으로 알림, 전체 공지, 설정을 오가며, 화면 전환마다 부드러운 움직임이 있고, 목록을 당겨서 새로고침하며 다크 모드를 켜고 끌 수 있습니다. 브라우저에서는 샘플 데이터로 미리보기됩니다.">
+<meta name="claude:search" content="안드로이드 앱 'KAIST 공지 알리미'의 화면입니다. 포털 공지 중 내가 만든 항목에 맞는 공지를 AI가 골라 알려 주고, 전체 공지와 설정을 둥근 카드 화면으로 보여 줍니다.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* VOICE 차분한 생활 앱 · IDEA 잘 정리된 메모장 · PICTURE 카드 목록 자체
@@ -43,7 +43,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 <body>
 
 <style>
-  .top { padding: 22px 20px 6px; display: flex; align-items: center; gap: 12px; min-height: 72px; }
+  .top { position: relative; z-index: 4; padding: 22px 20px 6px; display: flex; align-items: center; gap: 12px; min-height: 72px; }
   .top h1 { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 750; letter-spacing: -0.03em; flex: 1; }
   /* 작동 상태 점 (설정 > 상태) */
   .dot { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
@@ -56,17 +56,24 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .ibtn { transition: transform .2s ease; }
   .ibtn:active { transform: scale(.96); }
   .ibtn.spin svg { animation: spin 1s linear infinite; }
-  #refresh { transition: transform .2s ease, opacity .22s ease; }
-  #refresh.hide { opacity: 0; transform: scale(.92); pointer-events: none; }
+  .ttl { flex: 1; position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .top .ttl h1 { flex: none; }
+  /* 전체 공지 검색 범위 (제목 옆) */
+  #allRange { display: inline-flex; align-items: center; gap: 2px; margin-top: 4px; padding: 6px 8px 6px 11px; border-radius: 11px; background: var(--soft);
+    font-size: 14px; font-weight: 650; color: var(--sub); transition: background-color .2s ease, opacity .2s ease; }
+  #allRange[hidden] { display: none; }
+  #allRange:active { background: var(--seg-on); }
+  #allRange svg { width: 16px; height: 16px; transition: transform .2s ease; }
+  #allRange.open svg { transform: rotate(180deg); }
+  #allMenu { top: 46px; left: 0; right: auto; min-width: 150px; transform-origin: top left; }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 <div class="top">
-  <div style="flex:1">
+  <div class="ttl">
     <h1 id="htitle">알림</h1>
+    <button id="allRange" hidden aria-haspopup="listbox" aria-label="전체 공지 검색 범위"><span id="allRangeName">일주일</span><svg class="i" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
+    <div class="pickmenu" id="allMenu" role="listbox" aria-label="전체 공지 검색 범위"></div>
   </div>
-  <button class="ibtn" id="refresh" aria-label="지금 확인">
-    <svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg>
-  </button>
 </div>
 
 <style>
@@ -253,6 +260,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .chtop { position: relative; flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
   .chtop h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
   #chatPick { display: inline-flex; align-items: center; gap: 4px; max-width: 46%; padding-right: 8px; }
+  #chatPick[hidden] { display: none; }
   #chatPick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #chatPick svg { width: 16px; height: 16px; transition: transform .2s ease; }
   #chatPick.open svg { transform: rotate(180deg); }
@@ -338,7 +346,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 </style>
 <div id="sheetBg"></div>
 <section id="rename" aria-hidden="true" role="dialog" aria-label="분류 이름 바꾸기">
-  <div class="rhead"><span id="renameTitle">이름 바꾸기</span><span class="racts"><button id="renameDefault">기본 이름</button><button id="renameDelete">삭제</button></span></div>
+  <div class="rhead"><span id="renameTitle">이름 바꾸기</span><span class="racts"><button id="renameDelete">삭제</button></span></div>
   <label class="rfield"><input id="renameInput" type="text" enterkeyhint="done" autocomplete="off" spellcheck="false" aria-label="분류 이름"><span id="renameCount"></span></label>
   <div class="rbtns"><button class="sbtn ghost" id="renameCancel">취소</button><button class="sbtn" id="renameSave">저장</button></div>
 </section>
@@ -346,6 +354,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 <style>
   /* 검색 범위 */
   #range, #usage { position: fixed; inset: 0; z-index: 10; background: var(--bg); overflow-y: auto; overscroll-behavior: none; transform: translateX(100%);
+    display: flex; flex-direction: column;
     transition: transform .34s cubic-bezier(.25,.8,.25,1), box-shadow .34s; }
   #range.open, #usage.open { transform: none; box-shadow: -8px 0 24px rgba(0,0,0,.06); }
   body.range-open .top, body.range-open #banners, body.range-open main,
@@ -363,6 +372,11 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .rgrow .mseg button { flex: 1; padding: 7px 0; }
   .rgwarn { margin-top: 8px; font-size: 12.5px; color: var(--warn); line-height: 1.45; }
   .rgwarn[hidden] { display: none; }
+  #range .rgwrap { flex: 1; overflow-y: auto; overscroll-behavior: none; }
+  .rgfoot { flex: none; padding: 10px 16px 16px; background: var(--bg); }
+  .rgfoot .sbtn { width: 100%; padding: 14px; border-radius: 16px; font-size: 15.5px; transition: opacity .2s ease; }
+  .rgfoot .sbtn:disabled { opacity: .35; }
+  .rgfoot[hidden] { display: none; }
 </style>
 <section id="range" aria-hidden="true">
   <div class="chtop">
@@ -370,6 +384,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     <h2>검색 범위</h2>
   </div>
   <div class="rgwrap" id="rangeBody"></div>
+  <div class="rgfoot" id="rangeFoot"><button class="sbtn" id="rangeSave" disabled>저장</button></div>
 </section>
 
 <style>
@@ -377,7 +392,6 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .uhero .dot { width: 10px; height: 10px; }
   .uhero b { display: block; font-size: 17px; font-weight: 700; }
   .uhero span { font-size: 13.5px; color: var(--sub); }
-  .unote { font-size: 12.5px; color: var(--faint); line-height: 1.55; padding: 10px 6px 0; }
   .row .v.mono { font-variant-numeric: tabular-nums; }
 </style>
 <section id="usage" aria-hidden="true">
@@ -392,7 +406,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   <div class="chtop">
     <button class="ibtn" id="chatBack" aria-label="설정으로"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <h2>개인 커스텀</h2>
-    <button class="sbtn ghost" id="chatPick" aria-haspopup="listbox"><span id="chatPickName">교육 활동</span><svg class="i" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
+    <button class="sbtn ghost" id="chatPick" aria-haspopup="listbox"><span id="chatPickName"></span><svg class="i" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
   </div>
   <div class="pickmenu" id="pickMenu" role="listbox" aria-label="대화할 분류"></div>
   <div id="chatScroll">
@@ -427,29 +441,29 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     doc: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3.5"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>'
   };
 
-  // 기본 분류 (Category.kt와 같은 내용)
-  const DEFAULT_CATS = [
-    { id: 'work', name: '교내 근로', pay: 'not_unpaid', requirePaid: false, keywords: [], builtin: true, custom: false,
-      criteria: '교내에서 돈을 버는 일자리·근로 모집 (근로장학생, 학생근로, 아르바이트, 사무·연구 보조 등). 장학금을 받는 쪽의 신청 안내는 제외.' },
-    { id: 'teach', name: '교육 활동', pay: 'required', requirePaid: true, keywords: [], builtin: true, custom: false,
-      criteria: '캠프·멘토링·교육 프로그램·수업에서 사용자가 가르치거나 돕는 쪽으로 참여하는 역할 모집 (조교, 튜터, 멘토, 강사, 운영요원·스태프 등). 사용자가 배우는 쪽(멘티, 참가자, 수강생, 교육생)인 모집은 제외.' }
+  // 미리보기용 항목 (앱에는 기본 항목이 없고, 전부 사용자가 만듦)
+  const DEMO_CATS = [
+    { id: 'c1', name: '근로장학', pay: 'not_unpaid', requirePaid: false, keywords: ['근로장학', '학생근로', '사무 보조'],
+      criteria: '교내에서 돈을 버는 근로·보조 일자리 모집.' },
+    { id: 'c2', name: '멘토·튜터', pay: 'required', requirePaid: true, keywords: ['멘토', '튜터', '조교', 'TA'],
+      criteria: '캠프·수업에서 가르치거나 돕는 쪽으로 참여하는 유급 역할 모집. 멘티·참가자 모집은 제외.' }
   ];
   const clone = o => JSON.parse(JSON.stringify(o));
 
   // ---------- 데모 데이터 (브라우저 미리보기용, 실제 공지 아님) ----------
   const demo = {
     notices: [
-      { id: 9005, category: 'work', notify: true, read: false, title: '2027학년도 겨울방학 교내 근로장학생 모집 안내', dept: '학생지원팀', board: '학사공지', date: '2026.12.10 09:12:00', role: '도서관 자료실 근로', pay: '시급 10,320원', deadline: '12월 17일', reason: '교내 근로장학생 모집 공지', by: 'ai', engine: 'Gemini', paid: true, attachments: 1,
+      { id: 9005, category: 'c1', notify: true, read: false, title: '2027학년도 겨울방학 교내 근로장학생 모집 안내', dept: '학생지원팀', board: '학사공지', date: '2026.12.10 09:12:00', role: '도서관 자료실 근로', pay: '시급 10,320원', deadline: '12월 17일', reason: '교내 근로장학생 모집 공지', by: 'ai', engine: 'Gemini', paid: true, attachments: 1,
         html: '<p>겨울방학 중 근무할 교내 근로장학생을 아래와 같이 모집합니다.</p><table><tr><th>근무지</th><th>인원</th><th>시간</th></tr><tr><td>도서관 자료실</td><td>2명</td><td>주 15시간</td></tr><tr><td>학생지원팀 사무실</td><td>1명</td><td>주 10시간</td></tr></table><p>- 근로 시급: 10,320원<br>- 신청 기간: 12월 11일 ~ 12월 17일<br>- 신청 방법: 포털 &gt; 장학 &gt; 근로장학 신청</p>' },
-      { id: 9004, category: 'teach', notify: true, read: false, title: '고교생 겨울 과학캠프 재학생 멘토 모집', dept: '과학영재교육연구원', board: '행사공지', date: '2026.12.09 16:40:00', role: '캠프 조별 멘토', pay: '활동비 40만원', deadline: '12월 20일', reason: '재학생이 고교생을 지도하는 멘토 역할이고 활동비를 지급함', by: 'ai', paid: true, attachments: 2,
+      { id: 9004, category: 'c2', notify: true, read: false, title: '고교생 겨울 과학캠프 재학생 멘토 모집', dept: '과학영재교육연구원', board: '행사공지', date: '2026.12.09 16:40:00', role: '캠프 조별 멘토', pay: '활동비 40만원', deadline: '12월 20일', reason: '재학생이 고교생을 지도하는 멘토 역할이고 활동비를 지급함', by: 'ai', paid: true, attachments: 2,
         html: '<p>1월 겨울 과학캠프에서 고등학생 참가자를 지도할 재학생 멘토를 모집합니다.</p><ul><li>기간: 1월 13일 ~ 1월 16일 (3박 4일)</li><li>역할: 조별 실험 지도, 생활 지도</li><li>활동비: 40만원 (숙식 제공)</li></ul><p>지원: <a href="https://example.com">신청서 링크</a></p>' },
-      { id: 9003, category: 'teach', notify: true, read: true, title: '봄학기 기초필수 과목 학습 튜터 모집 (학부생 지원 가능)', dept: '교육혁신팀', board: '학사공지', date: '2026.12.08 11:05:00', role: '새내기 기초과목 튜터', pay: '시간당 15,000원', deadline: '12월 15일', reason: '학부생 튜터 모집, 수당 명시', by: 'ai', paid: true, attachments: 0,
+      { id: 9003, category: 'c2', notify: true, read: true, title: '봄학기 기초필수 과목 학습 튜터 모집 (학부생 지원 가능)', dept: '교육혁신팀', board: '학사공지', date: '2026.12.08 11:05:00', role: '새내기 기초과목 튜터', pay: '시간당 15,000원', deadline: '12월 15일', reason: '학부생 튜터 모집, 수당 명시', by: 'ai', paid: true, attachments: 0,
         html: '<p>봄학기 기초필수 과목 튜터를 모집합니다. 수당은 시간당 15,000원입니다.</p>' },
-      { id: 9006, category: 'teach', notify: false, review: true, read: true, title: '창의학습관 학습 도우미 모집 (봉사시간 인정)', dept: '학생지원팀', board: '학사공지', date: '2026.12.10 08:30:00', reason: 'AI는 해당 없음으로 봤어요: 봉사시간만 인정되고 보수 언급 없음 (키워드로는 해당돼 확인 필요)', by: 'ai', engine: 'Gemini', paid: true, attachments: 0, html: '<p>학습 도우미를 모집합니다. 봉사시간이 인정됩니다.</p>' },
+      { id: 9006, category: 'c2', notify: false, review: true, read: true, title: '창의학습관 학습 도우미 모집 (봉사시간 인정)', dept: '학생지원팀', board: '학사공지', date: '2026.12.10 08:30:00', reason: 'AI는 해당 없음으로 봤어요: 봉사시간만 인정되고 보수 언급 없음 (키워드로는 해당돼 확인 필요)', by: 'ai', engine: 'Gemini', paid: true, attachments: 0, html: '<p>학습 도우미를 모집합니다. 봉사시간이 인정됩니다.</p>' },
       { id: 9002, category: 'none', notify: false, read: true, title: '신입생 멘토링 프로그램 멘티 모집', dept: '학생상담센터', board: '행사공지', date: '2026.12.08 09:00:00', reason: '멘티(교육을 받는 쪽) 모집이라 제외', by: 'ai', paid: null, attachments: 0, html: '<p>신입생 멘티를 모집합니다.</p>' },
       { id: 9001, category: 'none', notify: false, read: true, title: '학술정보관 동계 운영시간 변경 안내', dept: '학술정보팀', board: '일반공지', date: '2026.12.07 14:22:00', reason: '키워드 사전필터 불통과', by: 'filter', paid: null, attachments: 0, html: '<p>동계 운영시간이 변경됩니다.</p>' }
     ],
-    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, aiEngine: 'Gemini', interval: 15, versionCode: 0, versionName: 'preview', ranges: { all: 7, categories: { work: 30, teach: 30 } }, portalId: 'sample', theme: 'system', categories: clone(DEFAULT_CATS), aiPrefer: 'gemini' }
+    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, aiEngine: 'Gemini', interval: 15, versionCode: 0, versionName: 'preview', ranges: { all: 7, categories: { c1: 30, c2: 30 } }, portalId: 'sample', theme: 'system', categories: clone(DEMO_CATS), aiPrefer: 'gemini' }
   };
 
 
@@ -492,20 +506,18 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     void t.offsetWidth; t.classList.add('show');
     clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1600);
   }
-  // 분류 목록 (예전 앱은 '교육 활동' 하나만 바뀌므로 기본 목록에 끼워 맞춤)
+  // 사용자가 만든 항목 목록 (기본 항목 없음)
   function cats() {
     const s = state.status || {};
-    if (Array.isArray(s.categories) && s.categories.length) return s.categories;
-    return [DEFAULT_CATS[0], Object.assign({}, DEFAULT_CATS[1], s.category || {}, { id: 'teach', builtin: true })];
+    return Array.isArray(s.categories) ? s.categories : [];
   }
   const catById = id => cats().find(c => c.id === id);
   const catName = id => (catById(id) || {}).name || '';
-  // 기본 분류는 고정 색, 추가한 분류는 목록 순서대로 팔레트
+  // 항목 색: 목록 순서대로 팔레트
+  const PALETTE = ['var(--work)', 'var(--teach)', 'var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)'];
   function catColor(id) {
-    if (id === 'work') return 'var(--work)';
-    if (id === 'teach') return 'var(--teach)';
-    const i = cats().filter(c => !c.builtin).findIndex(c => c.id === id);
-    return i < 0 ? 'var(--faint)' : 'var(--c' + (i % 6) + ')';
+    const i = cats().findIndex(c => c.id === id);
+    return i < 0 ? 'var(--faint)' : PALETTE[i % PALETTE.length];
   }
   const MULTI = DEMO || (!!A && typeof A.addCategory === 'function');
   function shortDate(d) { const m = /(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})/.exec(d || ''); return m ? `${+m[2]}.${+m[3]} ${m[4]}:${m[5]}` : (d || ''); }
@@ -625,7 +637,10 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   function renderTop() {
     const s = state.status;
     $('#htitle').textContent = { match: '알림', all: '전체 공지', settings: '설정' }[state.tab];
-    $('#refresh').classList.toggle('hide', state.tab === 'settings');
+    const rb = $('#allRange');
+    rb.hidden = state.tab !== 'all' || !RANGE_OK;
+    if (!rb.hidden) $('#allRangeName').textContent = RANGE_LABEL[ranges().all] || '일주일';
+    if (rb.hidden) closeAllMenu();
   }
 
   function banner(kind, text, act, label) {
@@ -652,7 +667,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   // 알림 탭: 분류 검색 범위 안의 알림 대상·확인 필요 / 전체 공지: 전체 공지 검색 범위 안 (범위 판단은 앱이 함)
   const inMatch = n => n.inMatch !== undefined ? n.inMatch : (n.notify || n.review);
   const inAll = n => n.inAll !== undefined ? n.inAll : true;
-  const matchList = () => state.notices.filter(inMatch);
+  // 지운 항목의 공지는 알림 탭에서 뺌
+  const matchList = () => state.notices.filter(n => inMatch(n) && catById(n.category));
   function filtered() {
     let list = state.tab === 'match' ? matchList() : state.notices.filter(inAll);
     if (state.tab === 'match' && state.filter !== 'all') list = list.filter(n => n.category === state.filter);
@@ -676,6 +692,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     const list = filtered();
     more = { list, shown: Math.min(CHUNK, list.length) };
     if (list.length) return list.slice(0, more.shown).map(cardHtml).join('') + (more.shown < list.length ? '<div id="moreMark" style="height:1px"></div>' : '');
+    if (state.tab === 'match' && !cats().length)
+      return '<div class="empty">' + ICON.bell + '<div>아직 만든 항목이 없어요.<br>‘+’를 눌러 알림 받을 항목을 만들어 보세요.</div></div>';
     return state.tab === 'match'
       ? '<div class="empty">' + ICON.bell + '<div>아직 알림 대상 공지가 없어요.<br>새 공지가 올라오면 바로 알려 드릴게요.</div></div>'
       : '<div class="empty">' + ICON.doc + '<div>아직 가져온 공지가 없어요.</div></div>';
@@ -687,7 +705,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     if (state.filter !== 'all' && !catById(state.filter)) state.filter = 'all';
     const chip = (id, label, long) => '<button class="' + (state.filter === id ? 'on' : '') + '" data-filter="' + esc(id) + '"' +
       (long ? ' data-long="cat"' : '') + '>' + esc(label) + '<em>' + count(id) + '</em></button>';
-    return '<div class="seg"><span class="pill"></span>' + chip('all', '전체', false) +
+    return '<div class="seg"><span class="pill"></span>' + (cats().length ? chip('all', '전체', false) : '') +
       cats().map(c => chip(c.id, c.name, true)).join('') +
       '<button class="addcat" data-act="addCat" aria-label="분류 추가">' + PLUS + '</button></div>';
   }
@@ -910,12 +928,10 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   document.querySelectorAll('nav button').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
   $('#back').onclick = closeNotice;
   $('#openPortal').onclick = () => { if (state.current) api.portal(state.current.url || PORTAL); };
-  $('#refresh').onclick = () => { if (!refreshing) checkNow(); };
 
   // 지금 확인. 끝나면 목록을 다시 그리고 onDone 호출
   function checkNow(onDone) {
-    const btn = $('#refresh'); btn.classList.add('spin');
-    const finish = (msg, kind) => { btn.classList.remove('spin'); render({ dy: 2, step: 10 }); toast(msg, kind); if (onDone) onDone(); };
+    const finish = (msg, kind) => { render({ dy: 2, step: 10 }); toast(msg, kind); if (onDone) onDone(); };
     if (DEMO) { setTimeout(() => finish('최신 상태예요', 'ok'), 1100); return; }
     const before = state.status.lastAttempt; let n = 0;
     A.checkNow();
@@ -1014,34 +1030,27 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   // 대화 요청은 네이티브가 보냄 → API 키는 이 화면으로 오지 않음
   const CHAT_OK = DEMO || (!!A && (typeof A.chatCategory === 'function' || typeof A.claudeChat === 'function'));
   const PER_CAT = DEMO || (!!A && typeof A.chatCategory === 'function');
-  const chat = { open: false, cat: 'teach', msgs: [], pending: null, pendingCat: null, block: null, blockTimer: null };
+  const chat = { open: false, cat: '', msgs: [], pending: null, pendingCat: null, block: null, blockTimer: null };
   const histKey = id => 'kn-chat-' + id;
   function loadHist(id) { try { return JSON.parse(localStorage.getItem(histKey(id)) || '[]') || []; } catch (e) { return []; } }
   function saveHist(id, msgs) { try { localStorage.setItem(histKey(id), JSON.stringify(msgs.slice(-40))); } catch (e) {} }
-  // 예전 버전의 대화 기록은 '교육 활동'으로 옮김
-  try { const old = localStorage.getItem('kn-chat'); if (old) { if (!localStorage.getItem(histKey('teach'))) localStorage.setItem(histKey('teach'), old); localStorage.removeItem('kn-chat'); } } catch (e) {}
-  try { chat.cat = localStorage.getItem('kn-chat-cat') || 'teach'; } catch (e) {}
-  const SUGGEST = {
-    work: ['연구실 학부생 연구원 모집도 포함해 줘', '시급이 적힌 공지만 알려 줘', '지금 기준을 쉽게 설명해 줘'],
-    teach: ['보수가 없는 봉사 활동도 알려 줘', '채점·실험 조교 모집만 알려 줘', '지금 기준을 쉽게 설명해 줘'],
-    other: ['어떤 공지를 찾을지 같이 정해 줘', '보수가 있는 공지만 알려 줘', '지금 기준을 쉽게 설명해 줘']
-  };
+  try { localStorage.removeItem('kn-chat'); chat.cat = localStorage.getItem('kn-chat-cat') || ''; } catch (e) {}
+  const SUGGEST = ['어떤 공지를 찾을지 같이 정해 줘', '보수가 있는 공지만 알려 줘', '지금 기준을 쉽게 설명해 줘'];
   const CHECK = '<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const fmt = t => esc(String(t || '').replace(/\*\*(.+?)\*\*/g, '$1').trim());
   const input = $('#chatInput'), sendBtn = $('#chatSend'), scroller = $('#chatScroll');
   const toBottom = smooth => scroller.scrollTo({ top: scroller.scrollHeight, behavior: smooth && !RM ? 'smooth' : 'auto' });
   const chatCat = () => catById(chat.cat) || cats()[0];
   const PAY_LABEL = { required: '보수 있는 공지만', not_unpaid: '무보수 명시만 제외', any: '보수 조건 없음' };
-  const payOf = c => c.pay || (c.requirePaid ? 'required' : (c.builtin ? 'not_unpaid' : 'any'));
+  const payOf = c => c.pay || (c.requirePaid ? 'required' : 'any');
 
   function critHtml() {
     const c = chatCat(), kw = (c.keywords || []).length;
-    const tag = c.builtin ? (c.custom ? '직접 설정' : '기본') : '추가한 분류';
-    return '<div class="lab"><span>지금 찾는 공지</span><span class="tag">' + tag + '</span></div>' +
+    return '<div class="lab"><span>지금 찾는 공지</span></div>' +
       '<div class="nm" style="--dot:' + catColor(c.id) + '">' + esc(c.name) + '</div>' +
       '<div class="ds">' + esc(c.criteria) + '</div>' +
       '<div class="facts"><span class="fact dim">' + PAY_LABEL[payOf(c)] + '</span>' +
-      '<span class="fact dim">' + (kw ? '키워드 ' + kw + '개' : (c.builtin ? '기본 키워드' : '키워드 없음')) + '</span></div>';
+      '<span class="fact dim">' + (kw ? '키워드 ' + kw + '개' : '키워드 없음') + '</span></div>';
   }
   function msgHtml(m, last) {
     if (m.role === 'user') return '<div class="msg me">' + fmt(m.text) + '</div>';
@@ -1054,6 +1063,13 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const chatReady = () => CHAT_OK && (DEMO || !!state.status.aiEnabled);
   function renderChat() {
     const c = chatCat();
+    $('#chatPick').hidden = !c; $('#crit').hidden = !c;
+    if (!c) {     // 만든 항목이 없음
+      chat.cat = '';
+      $('#msgs').innerHTML = '<div class="keycard"><span>아직 만든 항목이 없어요. 항목을 만들면 어떤 공지를 찾을지 여기서 정할 수 있어요.</span><button class="sbtn" data-act="addCat">항목 만들기</button></div>';
+      input.disabled = true; input.placeholder = '먼저 항목을 만들어 주세요'; updateSend();
+      return;
+    }
     chat.cat = c.id;
     $('#chatPickName').textContent = c.name;
     $('#crit').innerHTML = critHtml();
@@ -1061,12 +1077,12 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     let html;
     if (!CHAT_OK) html = '<div class="keycard"><span>앱을 새 버전으로 업데이트하면 쓸 수 있어요.</span></div>';
     else if (!chatReady()) html = '<div class="keycard"><span>AI 키(Gemini 또는 Claude)가 있어야 대화할 수 있어요.</span><button class="sbtn" data-act="openKeySetup">키 입력</button></div>';
-    else if (!PER_CAT && c.id !== 'teach') html = '<div class="keycard"><span>이 분류는 앱을 새 버전으로 업데이트하면 대화할 수 있어요.</span></div>';
+    else if (!PER_CAT) html = '<div class="keycard"><span>앱을 새 버전으로 업데이트하면 대화할 수 있어요.</span></div>';
     else if (!chat.msgs.length && !pending) html = '<div class="intro">‘' + esc(c.name) + '’에 어떤 공지를 담을지 말해 주세요. 바꾼 기준은 다음 확인부터 적용돼요.</div>' +
-      '<div class="chips">' + (SUGGEST[c.id] || SUGGEST.other).map(t => '<button class="chip" data-say="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>';
+      '<div class="chips">' + SUGGEST.map(t => '<button class="chip" data-say="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>';
     else html = chat.msgs.map((m, i) => msgHtml(m, i === chat.msgs.length - 1 && !pending)).join('') + limitHtml() + (pending ? '<div class="msg ai typing" aria-label="답변 쓰는 중"><i></i><i></i><i></i></div>' : '');
     $('#msgs').innerHTML = html;
-    input.disabled = !chatReady() || (!PER_CAT && c.id !== 'teach') || !!activeBlock();
+    input.disabled = !chatReady() || !PER_CAT || !!activeBlock();
     input.placeholder = activeBlock() ? '사용 한도가 풀리면 보낼 수 있어요' : '어떤 공지를 찾을까요?';
     updateSend();
     tickBlock();
@@ -1130,7 +1146,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     renderChat(); enterLast(1); toBottom(true);
     const hist = chat.msgs.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, text: m.text }));
     if (DEMO) { setTimeout(() => window.onClaudeReply(id, demoReply('')), 900); return; }
-    try { if (PER_CAT) A.chatCategory(id, chat.cat, JSON.stringify(hist)); else A.claudeChat(id, JSON.stringify(hist)); }
+    try { A.chatCategory(id, chat.cat, JSON.stringify(hist)); }
     catch (e) { window.onClaudeReply(id, { ok: false, error: '보내지 못했어요' }); }
   }
   function updateSend() { sendBtn.disabled = input.disabled || !!chat.pending || !input.value.trim(); }
@@ -1139,7 +1155,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const flashCrit = () => { if (!RM) $('#crit').animate([{ opacity: .45, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE }); };
 
   function selectChatCat(id) {
-    if (!catById(id)) id = cats()[0].id;
+    if (!catById(id)) id = cats().length ? cats()[0].id : '';
     chat.cat = id;
     chat.msgs = loadHist(id);
     try { localStorage.setItem('kn-chat-cat', id); } catch (e) {}
@@ -1199,7 +1215,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     toBottom(true);
     const hist = chat.msgs.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, text: m.text }));
     if (DEMO) { setTimeout(() => window.onClaudeReply(id, demoReply(text)), 1000); return; }
-    try { if (PER_CAT) A.chatCategory(id, chat.cat, JSON.stringify(hist)); else A.claudeChat(id, JSON.stringify(hist)); }
+    try { A.chatCategory(id, chat.cat, JSON.stringify(hist)); }
     catch (e) { window.onClaudeReply(id, { ok: false, error: '보내지 못했어요' }); }
   }
   // 네이티브가 답을 받으면 호출 (대화 중 다른 분류로 옮겨도 원래 분류 기록에 저장)
@@ -1248,29 +1264,26 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   // ---------- 분류 추가·이름 바꾸기·삭제 (알림 탭: + 버튼, 분류 꾹) ----------
   const NAME_MAX = 8;   // 분류 버튼이 좁은 폰에서도 깨지지 않는 길이 (Category.NAME_MAX와 같음)
   const rn = { open: false, mode: 'rename', id: null, delArm: null };
-  const rInput = $('#renameInput'), rSave = $('#renameSave'), rDel = $('#renameDelete'), rDef = $('#renameDefault');
+  const rInput = $('#renameInput'), rSave = $('#renameSave'), rDel = $('#renameDelete');
   const chars = v => [...v];
   const cleanName = v => chars(v.replace(/[\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trimStart()).slice(0, NAME_MAX).join('');
-  const DEFAULT_NAME = { work: '교내 근로', teach: '교육 활동' };
   function updateRename() {
     const v = rInput.value.trim(), n = chars(v).length;
     $('#renameCount').textContent = n + '/' + NAME_MAX;
     $('#renameCount').classList.toggle('full', n >= NAME_MAX);
     const taken = cats().some(c => c.name === v && c.id !== rn.id);
     rSave.disabled = !n || taken || (rn.mode === 'rename' && v === catName(rn.id));
-    const def = DEFAULT_NAME[rn.id];
-    rDef.style.display = rn.mode === 'rename' && def && catName(rn.id) !== def ? '' : 'none';
-    rDel.style.display = rn.mode === 'rename' && cats().length > 1 && MULTI ? '' : 'none';
+    rDel.style.display = rn.mode === 'rename' && MULTI ? '' : 'none';
   }
   function disarmDel() { clearTimeout(rn.delArm); rn.delArm = null; rDel.classList.remove('confirm'); rDel.textContent = '삭제'; }
   function openCatSheet(mode, id) {
     if (mode === 'add' && !MULTI) { toast('앱을 업데이트하면 추가할 수 있어요'); return; }
-    if (mode === 'rename' && !MULTI && id !== 'teach') { toast('앱을 업데이트하면 바꿀 수 있어요'); return; }
-    if (mode === 'add' && cats().length >= (state.status.categoryMax || 12)) { toast('분류는 ' + (state.status.categoryMax || 12) + '개까지 만들 수 있어요'); return; }
+    if (mode === 'rename' && !MULTI) { toast('앱을 업데이트하면 바꿀 수 있어요'); return; }
+    if (mode === 'add' && cats().length >= (state.status.categoryMax || 12)) { toast('항목은 ' + (state.status.categoryMax || 12) + '개까지 만들 수 있어요'); return; }
     if (A && typeof A.haptic === 'function' && mode === 'rename') A.haptic();
     rn.open = true; rn.mode = mode; rn.id = mode === 'add' ? null : id;
     disarmDel();
-    $('#renameTitle').textContent = mode === 'add' ? '새 분류' : '이름 바꾸기';
+    $('#renameTitle').textContent = mode === 'add' ? '새 항목' : '이름 바꾸기';
     rSave.textContent = mode === 'add' ? '추가' : '저장';
     rInput.placeholder = mode === 'add' ? '예: 연구 인턴' : '';
     rInput.value = mode === 'add' ? '' : catName(id);
@@ -1302,7 +1315,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     if (rn.mode === 'add') {
       let r;
       if (DEMO) {
-        const c = { id: 'c' + Date.now().toString(36), name, criteria: '‘' + name + '’에 해당하는 모집·안내 공지.', pay: 'any', requirePaid: false, keywords: [name], builtin: false, custom: true };
+        const c = { id: 'c' + Date.now().toString(36), name, criteria: '‘' + name + '’에 해당하는 모집·안내 공지.', pay: 'any', requirePaid: false, keywords: [name] };
         state.status.categories = cats().concat([c]); r = { id: c.id };
       } else r = applyCats(A.addCategory(name));
       if (r.error) { toast(r.error, 'warn'); return; }
@@ -1312,13 +1325,13 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       const seg = $('#main .seg');   // 새 분류와 + 버튼이 함께 보이도록 끝까지
       if (seg) seg.scrollTo({ left: seg.scrollWidth, behavior: RM ? 'auto' : 'smooth' });
       toast('‘' + name + '’를 만들었어요', 'ok');
+      if (chat.open) { selectChatCat(r.id); renderChat(); }
       // AI가 있으면 바로 기준을 정하는 대화로
-      if (chatReady() && PER_CAT) setTimeout(() => openChat(r.id), RM ? 0 : 450);
+      else if (chatReady() && PER_CAT) setTimeout(() => openChat(r.id), RM ? 0 : 450);
       return;
     }
     if (DEMO) state.status.categories = cats().map(c => c.id === rn.id ? Object.assign({}, c, { name }) : c);
-    else if (MULTI) applyCats(A.renameCategory(rn.id, name));
-    else { try { state.status.category = JSON.parse(A.setCategoryName(name)); } catch (e) { toast('바꾸지 못했어요', 'warn'); return; } }
+    else applyCats(A.renameCategory(rn.id, name));
     const id = rn.id;
     closeRename();
     if (state.tab === 'match') {
@@ -1351,7 +1364,6 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   rInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!rSave.disabled) saveName(rInput.value); } });
   rSave.onclick = () => saveName(rInput.value);
   rDel.onclick = deleteCat;
-  rDef.onclick = () => { rInput.value = DEFAULT_NAME[rn.id] || ''; saveName(rInput.value); };
   $('#renameCancel').onclick = closeRename;
   $('#sheetBg').onclick = closeRename;
 
@@ -1373,12 +1385,30 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       choices.map(d => '<button data-days="' + d + '" role="radio" aria-checked="' + (d === cur) + '"' + (d === cur ? ' class="on"' : '') + '>' + RANGE_LABEL[d] + '</button>').join('') +
       '</div>' + (id === 'all' ? '' : '<div class="rgwarn"' + (cur >= 90 ? '' : ' hidden') + '>' + RANGE_WARN + '</div>') + '</div>';
   }
+  // 항목마다 (전체 공지 범위는 전체 공지 탭 제목 옆에서)
   function renderRange() {
+    const list = cats();
     $('#rangeBody').innerHTML =
       '<div class="rgnote">공지를 얼마나 예전 것까지 찾아 보여 줄지 정해요.</div>' +
-      '<div class="group" style="margin-top:12px">' + rangeRow('all', '전체 공지', '') + '</div>' +
-      '<div class="group" style="margin-top:16px">' + cats().map(c => rangeRow(c.id, c.name, catColor(c.id))).join('') + '</div>';
+      (list.length
+        ? '<div class="group" style="margin-top:12px">' + list.map(c => rangeRow(c.id, c.name, catColor(c.id))).join('') + '</div>'
+        : '<div class="empty">' + ICON.bell + '<div>아직 만든 항목이 없어요.<br>알림 탭에서 ‘+’를 눌러 만들 수 있어요.</div></div>');
+    $('#rangeFoot').hidden = !list.length;
     document.querySelectorAll('#rangeBody .mseg').forEach(b => placePill(b, false));
+    updateRangeSave();
+  }
+  // 고른 값은 '저장'을 눌러야 적용 (불필요한 AI 사용 방지)
+  function rangeDraft() {
+    const d = {};
+    document.querySelectorAll('#rangeBody .mseg').forEach(b => { const on = b.querySelector('button.on'); if (on) d[b.dataset.range] = +on.dataset.days; });
+    return d;
+  }
+  function rangeChanged() { const d = rangeDraft(); return Object.keys(d).filter(id => d[id] !== rangeOf(id)); }
+  function updateRangeSave() { $('#rangeSave').disabled = !rangeChanged().length; }
+  function setRangeDays(id, days) {
+    if (DEMO) { const r = ranges(); if (id === 'all') r.all = days; else r.categories[id] = days; state.status.ranges = r; }
+    else { try { state.status.ranges = JSON.parse(A.setRange(id, days)); } catch (e) {} }
+    api._nv = null;   // 보이는 공지가 바뀌므로 다시 받기
   }
   const rg = { open: false };
   function openRange() {
@@ -1404,10 +1434,42 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     placePill(box, true);
     const warn = box.parentElement.querySelector('.rgwarn');
     if (warn) warn.hidden = days < 90;
-    if (DEMO) { const r = ranges(); if (id === 'all') r.all = days; else r.categories[id] = days; state.status.ranges = r; }
-    else { try { state.status.ranges = JSON.parse(A.setRange(id, days)); } catch (e) {} }
-    api._nv = null;   // 보이는 공지가 바뀌므로 다시 받기
+    updateRangeSave();
   });
+  $('#rangeSave').onclick = () => {
+    const d = rangeDraft(), ch = rangeChanged();
+    if (!ch.length) return;
+    ch.forEach(id => setRangeDays(id, d[id]));
+    toast('검색 범위를 저장했어요', 'ok');
+    closeRange();
+  };
+
+  // ---------- 전체 공지 검색 범위 (전체 공지 탭 제목 옆 드롭다운, AI 안 씀 → 바로 적용) ----------
+  function openAllMenu() {
+    const cur = ranges().all;
+    $('#allMenu').innerHTML = RANGE_CHOICES_ALL.map(d =>
+      '<button role="option" data-all="' + d + '"' + (d === cur ? ' class="on" aria-selected="true"' : '') + '><span>' + RANGE_LABEL[d] + '</span>' + CHECK + '</button>').join('');
+    $('#allMenu').classList.add('open'); $('#allRange').classList.add('open');
+  }
+  function closeAllMenu() { $('#allMenu').classList.remove('open'); $('#allRange').classList.remove('open'); }
+  $('#allRange').onclick = e => { e.stopPropagation(); $('#allMenu').classList.contains('open') ? closeAllMenu() : openAllMenu(); };
+  $('#allMenu').addEventListener('click', e => {
+    const b = e.target.closest('[data-all]'); if (!b) return;
+    e.stopPropagation(); closeAllMenu();
+    const days = +b.dataset.all;
+    if (days === ranges().all) return;
+    setRangeDays('all', days);
+    $('#allRangeName').textContent = RANGE_LABEL[days];
+    const list = $('#list');
+    if (!list) return;
+    leave(list).then(() => {
+      list.getAnimations().forEach(a => a.cancel());
+      state.notices = api.notices();
+      list.innerHTML = listHtml(); watchMore();
+      enter(list.children, { dy: 3, step: 10, dur: 220 });
+    });
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('#allMenu, #allRange')) closeAllMenu(); }, true);
 
   // ---------- 사용 한도 ----------
   const ug = { open: false, timer: null };
@@ -1441,8 +1503,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       '<div class="sect">검토 대기</div><div class="group">' + r('AI 검토를 기다리는 공지', nf(u.pending) + '개') + '</div>' +
       '<div class="group" style="margin-top:16px">' + (gem
         ? '<button class="row" data-act="openStudio" data-url="https://aistudio.google.com/rate-limit?timeRange=last-28-days"><span class="k">Google AI Studio에서 한도 보기</span>' + ICON.chev + '</button>'
-        : '<button class="row" data-act="openStudio" data-url="https://platform.claude.com/settings/billing"><span class="k">Claude Console에서 결제·사용량 보기</span>' + ICON.chev + '</button>') + '</div>' +
-      '<div class="unote">사용량은 이 앱이 보낸 요청만 센 값이에요. ' + (gem ? '무료 한도 숫자는 Google이 앱에 알려 주지 않아서 AI Studio에서 확인할 수 있어요.' : '') + '</div>';
+        : '<button class="row" data-act="openStudio" data-url="https://platform.claude.com/settings/billing"><span class="k">Claude Console에서 결제·사용량 보기</span>' + ICON.chev + '</button>') + '</div>';
   }
   function openUsage() {
     state.status = api.status();
@@ -1496,7 +1557,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   render();
   placeAll();
   if (!RM) {
-    enter(document.querySelectorAll('.top h1, .top .ibtn'), { dy: 3, step: 20 });
+    enter(document.querySelectorAll('.top h1'), { dy: 3, step: 20 });
     enter($('#banners').children, { base: 40, dy: 3 });
     enter(mainItems(), { base: 70, step: 15 });
     $('nav').animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],

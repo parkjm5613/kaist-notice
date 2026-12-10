@@ -38,7 +38,7 @@ object Store {
         if (days in rangeChoices(scope)) prefs(ctx).edit().putInt("range_$scope", days).apply()
     }
     /** 분류 검색 범위 중 가장 먼 것: 이 안의 공지만 AI가 판단 */
-    fun maxCategoryRangeDays(ctx: Context): Int = categories(ctx).map { rangeDays(ctx, it.id) }.maxOrNull() ?: DEFAULT_CATEGORY_RANGE
+    fun maxCategoryRangeDays(ctx: Context): Int = categories(ctx).map { rangeDays(ctx, it.id) }.maxOrNull() ?: 0
     /** 공지를 받아 둬야 하는 가장 먼 기간 (전체 공지와 모든 분류 중 최대) */
     fun maxRangeDays(ctx: Context): Int =
         (listOf(rangeDays(ctx, "all")) + categories(ctx).map { rangeDays(ctx, it.id) }).maxOrNull() ?: DEFAULT_ALL_RANGE
@@ -61,7 +61,17 @@ object Store {
     fun inAll(ctx: Context, n: JSONObject, now: Long = System.currentTimeMillis()) = within(n, rangeDays(ctx, "all"), now)
     /** 알림 탭(분류)에 보이는지: 알림 대상·확인 필요이고 그 분류의 기간 안 */
     fun inMatch(ctx: Context, n: JSONObject, now: Long = System.currentTimeMillis()): Boolean =
-        (n.optBoolean("notify") || n.optBoolean("review")) && within(n, rangeDays(ctx, n.optString("category")), now)
+        (n.optBoolean("notify") || n.optBoolean("review")) && n.optString("category") in categoryIds(ctx) &&
+            within(n, rangeDays(ctx, n.optString("category")), now)
+
+    /** 지금 있는 분류 id (삭제한 분류의 공지는 알림 탭에서 빠짐). 저장값이 같으면 다시 읽지 않음 */
+    @Volatile private var catCache: Pair<String?, Set<String>> = Pair("\u0000", emptySet())
+    private fun categoryIds(ctx: Context): Set<String> {
+        val raw = prefs(ctx).getString("categories", null)
+        val c = catCache
+        if (c.first == raw) return c.second
+        return categories(ctx).map { it.id }.toSet().also { catCache = Pair(raw, it) }
+    }
 
     // ---------- 공지 (목록은 가볍게, 본문은 공지마다 따로 파일) ----------
     fun loadNotices(ctx: Context): MutableList<JSONObject> {
@@ -181,22 +191,13 @@ object Store {
     fun setIntervalMin(ctx: Context, v: Int) = prefs(ctx).edit().putInt("interval", v.coerceIn(15, 180)).apply()
 
     // ---------- 알림 분류 목록 ----------
-    /** 저장된 분류 목록 (없으면 기본: 교내 근로, 교육 활동). 예전 버전의 '교육 활동' 단일 설정도 옮겨 옴 */
+    /** 저장된 분류 목록 (기본 분류 없음: 처음엔 비어 있음) */
     fun categories(ctx: Context): List<Category> {
-        val p = prefs(ctx)
-        val raw = p.getString("categories", null)
-        if (raw != null) {
-            try {
-                val arr = JSONArray(raw)
-                val list = (0 until arr.length()).mapNotNull { Category.parse(arr.optJSONObject(it)) }
-                    .distinctBy { it.id }
-                if (list.isNotEmpty()) return list
-            } catch (e: Exception) {}
-        }
-        val oldTeach = p.getString("category", null)?.let {
-            try { Category.parse(JSONObject(it).put("id", Category.TEACH_ID), Category.TEACH) } catch (e: Exception) { null }
-        }
-        return listOf(Category.WORK, oldTeach ?: Category.TEACH)
+        val raw = prefs(ctx).getString("categories", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { Category.parse(arr.optJSONObject(it)) }.distinctBy { it.id }
+        } catch (e: Exception) { emptyList() }
     }
 
     fun setCategories(ctx: Context, list: List<Category>) {
@@ -216,8 +217,8 @@ object Store {
     }
 
     fun removeCategory(ctx: Context, id: String) {
-        val list = categories(ctx).filter { it.id != id }
-        if (list.isNotEmpty()) setCategories(ctx, list)
+        setCategories(ctx, categories(ctx).filter { it.id != id })
+        prefs(ctx).edit().remove("range_$id").apply()
     }
 
     /** 공지 판단에 쓸 AI: "gemini" | "claude" (둘 다 키가 있을 때만 의미 있음) */
