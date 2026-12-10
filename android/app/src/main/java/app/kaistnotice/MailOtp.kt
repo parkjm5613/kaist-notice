@@ -107,7 +107,7 @@ class MailOtpReader(private val ctx: Context) {
                 f.close(false)
             } catch (_: Exception) {}
         }
-        Store.diag(ctx, "[메일] 감시 시작: ${baselines.keys.joinToString()}")
+        Store.diag(ctx, "[mail] watching folders: ${baselines.keys.joinToString()}")
     }
 
     private fun textOf(p: Part): String = when {
@@ -148,19 +148,19 @@ class MailOtpReader(private val ctx: Context) {
                         val code = codeFrom(m)
                         if (code != null) {
                             try { m.setFlag(Flags.Flag.SEEN, true) } catch (_: Exception) {}
-                            Store.diag(ctx, "[메일] 인증번호 메일 찾음 ($name)")
+                            Store.diag(ctx, "[mail] code mail found in $name")
                             return code
                         }
                     }
                 } catch (e: Exception) {
-                    Store.diag(ctx, "[메일] $name 확인 실패: ${e.message}")
+                    Store.diag(ctx, "[mail] poll failed for $name: ${e.message}")
                 } finally {
                     try { if (f?.isOpen == true) f.close(false) } catch (_: Exception) {}
                 }
             }
             Thread.sleep(pollMs)
         }
-        Store.diag(ctx, "[메일] ${timeoutMs / 1000}초 안에 인증번호 메일 없음")
+        Store.diag(ctx, "[mail] no code mail within ${timeoutMs / 1000}s")
         return null
     }
 

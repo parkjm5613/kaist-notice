@@ -88,7 +88,7 @@ object ClaudeChat {
             val code = conn.responseCode
             val body = (if (code >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.use { it.readText() } ?: ""
             if (code >= 400) {
-                Store.diag(ctx, "Claude 대화 실패 HTTP $code: ${body.take(150)}")
+                Store.diag(ctx, "chat: Claude API HTTP $code: ${body.take(150)}")
                 return fail(when (code) {
                     401 -> "API 키가 올바르지 않아요"
                     402, 403 -> "API 키 권한이나 결제 상태를 확인해 주세요"
@@ -122,7 +122,7 @@ object ClaudeChat {
             if (next != null) {
                 Store.setCategory(ctx, next)
                 applied = Store.category(ctx).toJson()
-                Store.diag(ctx, "분류 기준 변경 (Claude 대화): 키워드 ${next.keywords.size}개")
+                Store.diag(ctx, "chat: category rules updated (keywords=${next.keywords.size}, requirePaid=${next.requirePaid})")
             }
             text = text.replace(CONFIG, "")
         }

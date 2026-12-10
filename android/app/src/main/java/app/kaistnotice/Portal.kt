@@ -44,7 +44,7 @@ object Portal {
                 throw SessionExpired("JSON 아님 (HTTP $code)")
             }
             if (code >= 400) {
-                Store.diag(ctx, "포털 응답 HTTP $code (${url.substringAfter("/wz/api/")}): ${body.take(200).replace('\n', ' ')}")
+                Store.diag(ctx, "portal: HTTP $code (${url.substringAfter("/wz/api/")}): ${body.take(200).replace('\n', ' ')}")
                 if (authProbe) throw SessionExpired("HTTP $code")
                 throw RuntimeException("포털 HTTP $code")
             }

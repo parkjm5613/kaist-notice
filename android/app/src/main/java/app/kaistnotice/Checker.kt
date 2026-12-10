@@ -43,7 +43,7 @@ object Checker {
             if (System.currentTimeMillis() - Store.getLong(app, "lastLoginOk") < 20 * 60_000L) {
                 Store.setStatus(app, "state", "error")
                 Store.setStatus(app, "lastError", "${Store.now()} 로그인 직후에도 포털이 응답하지 않음 (${e.message})")
-                Store.diag(app, "로그인 20분 안에 다시 세션 오류: ${e.message} → 재로그인 생략")
+                Store.diag(app, "check: session error again within 20 min of login, skip re-login: ${e.message}")
                 return "포털 응답 오류"
             }
             val login = headlessLogin(app)
@@ -64,13 +64,13 @@ object Checker {
                 withContext(Dispatchers.IO) { fetch(app) }
             } catch (e2: Exception) {
                 Store.setStatus(app, "state", "error")
-                Store.diag(app, "로그인 후 수집 실패: ${e2.message}")
+                Store.diag(app, "check: fetch failed after login: ${e2.message}")
                 return "오류: ${e2.message}"
             }
         } catch (e: Exception) {
             Store.setStatus(app, "state", "error")
             Store.setStatus(app, "lastError", "${Store.now()} ${e.javaClass.simpleName}: ${e.message}")
-            Store.diag(app, "수집 오류($trigger): ${e.javaClass.simpleName}: ${e.message}")
+            Store.diag(app, "check: fetch error (trigger=$trigger): ${e.javaClass.simpleName}: ${e.message}")
             return "오류: ${e.message}"
         }
         Store.setStatus(app, "state", "ok")
@@ -123,7 +123,7 @@ object Checker {
             } catch (e: SessionExpired) {
                 throw e
             } catch (e: Exception) {
-                Store.diag(ctx, "본문 실패 $id: ${e.message}")
+                Store.diag(ctx, "check: detail fetch failed id=$id: ${e.message}")
             }
             if (d == null) continue
             val title = d.str("pstTtl").ifBlank { row.str("pstTtl") }

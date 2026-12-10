@@ -4,6 +4,10 @@ import android.app.Activity
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
@@ -49,8 +53,14 @@ class SetupActivity : Activity() {
             setLineSpacing(0f, 1.15f)
         }.also { col.addView(it) }
         fun section(t: String) = text(t, 13f, Ui.faint(ctx), bold = true, top = 30)
-        fun label(t: String, sub: String? = null) {
-            text(t, 14f, Ui.ink(ctx), bold = true, top = 18)
+        fun label(t: String, sub: String? = null, optional: Boolean = false) {
+            if (optional) {
+                // 제목은 굵게, '(선택)'은 흐린 보통 글씨
+                val sb = SpannableStringBuilder(t).append("  (선택)")
+                sb.setSpan(StyleSpan(Typeface.BOLD), 0, t.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(ForegroundColorSpan(Ui.faint(ctx)), t.length, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                text("", 14f, Ui.ink(ctx), top = 18).text = sb
+            } else text(t, 14f, Ui.ink(ctx), bold = true, top = 18)
             if (sub != null) text(sub, 12.5f, Ui.faint(ctx), top = 2)
             col.addView(android.view.View(ctx), LinearLayout.LayoutParams(1, px(8)))
         }
@@ -102,14 +112,14 @@ class SetupActivity : Activity() {
         mailField.setText(Secrets.get(ctx, Secrets.MAIL_ADDRESS) ?: "")
         label("메일 앱 비밀번호", if (saved(Secrets.MAIL_PASSWORD)) "저장돼 있어요 · 바꿀 때만 입력" else "Gmail은 '앱 비밀번호' 16자리, 네이버는 IMAP 사용 설정 후 비밀번호(2단계 인증 사용 시 앱 비밀번호)")
         mailPwField = Ui.field(ctx, "메일 앱 비밀번호", password = true).also { addField(it) }
-        label("IMAP 서버 (보통 비워 두세요)", "Gmail·네이버·다음·카카오·네이트·Outlook은 자동")
+        label("IMAP 서버", "Gmail·네이버·다음·카카오·네이트·Outlook은 자동", optional = true)
         hostField = Ui.field(ctx, "예: imap.example.com", password = false).also { addField(it) }
         hostField.setText(Secrets.get(ctx, Secrets.MAIL_HOST) ?: "")
         addButton(Ui.button(ctx, "메일 연결 확인", primary = false).apply { setOnClickListener { testMail() } }, 12)
         mailStatus = text("", 13f, Ui.sub(ctx), top = 8)
 
-        section("선택")
-        label("Claude API 키", if (saved(Secrets.CLAUDE_KEY)) "저장돼 있어요 · Claude가 판단 중" else "없으면 키워드 규칙으로 판단해요")
+        section("개인 커스텀")
+        label("Claude API 키", if (saved(Secrets.CLAUDE_KEY)) "저장돼 있어요 · 바꿀 때만 입력" else null, optional = true)
         keyField = Ui.field(ctx, "sk-ant-…", password = true).also { addField(it) }
 
         addButton(Ui.button(ctx, "저장", primary = true).apply { setOnClickListener { save() } }, 30)
@@ -120,8 +130,6 @@ class SetupActivity : Activity() {
             setOnClickListener { Secrets.clearAll(ctx); toast("모두 지웠어요"); finish() }
         }, 10)
 
-        text("유출이 의심되면 KAIST 비밀번호와 메일 앱 비밀번호를 바꾸세요. 저장된 정보는 그 즉시 쓸모없어져요.",
-            12.5f, Ui.faint(ctx), top = 22)
 
         val scroll = ScrollView(this).apply { addView(col); isFillViewport = true }
         setContentView(scroll)

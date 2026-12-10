@@ -129,7 +129,7 @@ undergrad_ok: 학부생 지원 불가(대학원생만 등)가 명시되면 false
             try {
                 return ai(key, DEFAULT_MODEL, cat, board, dept, title, body)
             } catch (e: Exception) {
-                Store.diag(ctx, "AI 판단 실패 → 규칙 판단: ${e.message}")
+                Store.diag(ctx, "classify: AI failed, fallback to rules: ${e.message}")
                 return rules(title, body, cat).copy(reason = "AI 실패, 규칙 판단")
             }
         }

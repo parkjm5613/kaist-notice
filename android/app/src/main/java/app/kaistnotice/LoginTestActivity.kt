@@ -39,7 +39,7 @@ class LoginTestActivity : Activity() {
             bar.text = "먼저 계정·OTP 설정을 저장하세요"
             return
         }
-        Store.diag(this, "[로그인] 화면 보기 모드로 실행")
+        Store.diag(this, "[login] started in visible mode")
         scope.launch {
             val r = LoginDriver(this@LoginTestActivity, web).run()
             if (r.ok) {

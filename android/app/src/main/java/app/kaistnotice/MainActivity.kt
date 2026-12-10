@@ -206,11 +206,11 @@ class MainActivity : Activity() {
             }.start()
         }
 
-        /** 두 번째 분류의 판단 기준을 기본으로 되돌림 (이름은 그대로) */
+        /** 두 번째 분류를 이름까지 기본('교육 활동')으로 되돌림 */
         @JavascriptInterface
         fun resetCategory(): String {
-            Store.setCategory(ctx, Category.DEFAULT.copy(name = Store.category(ctx).name))
-            Store.diag(ctx, "분류 기준을 기본 설정으로 되돌림")
+            Store.resetCategory(ctx)
+            Store.diag(ctx, "category reset to default")
             return Store.category(ctx).toJson().toString()
         }
 
@@ -235,7 +235,8 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun setTheme(mode: String): String {
             Ui.applyTheme(ctx, if (mode == "light" || mode == "dark") mode else "system")
-            runOnUiThread { Ui.paintBars(ctx, root); web.setBackgroundColor(Ui.bg(ctx)) }
+            // 화면(웹)의 테마 전환과 같은 시간 동안 상태바·내비게이션바도 함께 바뀌도록
+            runOnUiThread { Ui.paintBarsAnimated(ctx, root); web.setBackgroundColor(Ui.bg(ctx)) }
             return if (Ui.isDark(ctx)) "dark" else "light"
         }
 
@@ -275,9 +276,9 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun copyDiagnostics() = runOnUiThread {
-            val text = "앱 ${BuildConfig.VERSION_NAME} / Android ${Build.VERSION.RELEASE} / ${Build.MANUFACTURER} ${Build.MODEL}\n" +
+            val text = "app ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) / Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) / ${Build.MANUFACTURER} ${Build.MODEL}\n" +
                 getStatus() + "\n\n" + Store.readDiag(ctx).takeLast(15_000)
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("진단 정보", text))
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("diagnostics", text))
         }
 
         @JavascriptInterface

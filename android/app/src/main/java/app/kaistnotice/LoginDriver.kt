@@ -34,7 +34,7 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
 
     private var lastAlert = ""
 
-    private fun log(msg: String) = Store.diag(ctx, "[로그인] $msg")
+    private fun log(msg: String) = Store.diag(ctx, "[login] $msg")
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun setup() {
@@ -46,11 +46,11 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
         web.webChromeClient = object : WebChromeClient() {
             override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
                 lastAlert = message ?: ""
-                log("알림창: $lastAlert")
+                log("js alert: $lastAlert")
                 result?.confirm(); return true
             }
             override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-                log("확인창: ${message ?: ""}")
+                log("js confirm: ${message ?: ""}")
                 result?.confirm(); return true
             }
         }
@@ -58,7 +58,7 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val host = request?.url?.host ?: return true
                 val allowed = host == "kaist.ac.kr" || host.endsWith(".kaist.ac.kr")
-                if (!allowed) log("KAIST 밖 주소 차단: $host")
+                if (!allowed) log("blocked non-KAIST host: $host")
                 return !allowed
             }
         }
@@ -82,7 +82,7 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
         if (id.isNullOrBlank() || pw.isNullOrBlank() || !Secrets.portalConfigured(ctx)) return LoginResult(false, "계정 정보 미설정")
 
         setup()
-        log("시작")
+        log("start")
         web.loadUrl(Portal.BOARD_PAGE)
 
         var ssoClicks = 0
@@ -102,22 +102,22 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
                 "portal" -> {
                     CookieManager.getInstance().flush()
                     val alive = withContext(Dispatchers.IO) { Portal.sessionAlive(ctx) }
-                    if (alive) { log("성공"); return LoginResult(true, "로그인 성공") }
+                    if (alive) { log("success"); return LoginResult(true, "로그인 성공") }
                 }
                 "portal-login" -> {
-                    if (ssoClicks < 3) { ssoClicks++; eval("document.querySelector('#btn-sso-login').click()"); log("SSO 로그인 버튼") }
+                    if (ssoClicks < 3) { ssoClicks++; eval("document.querySelector('#btn-sso-login').click()"); log("clicked SSO login button") }
                 }
                 "sso-login" -> {
                     if (idpwSubmits >= 1) {
                         val msg = (err + " " + lastAlert).trim()
                         if (msg.isNotEmpty() && Regex("비밀번호|아이디|일치|잠금|오류|password", RegexOption.IGNORE_CASE).containsMatchIn(msg)) {
-                            log("ID/PW 거부: $msg")
+                            log("ID/PW rejected: $msg")
                             return LoginResult(false, "아이디/비밀번호 오류: $msg", badCredentials = true)
                         }
                         continue // 제출 후 이동 대기
                     }
                     idpwSubmits++
-                    log("ID/PW 입력: ${eval("($FILL_IDPW_JS)(${JSONObject.quote(id)}, ${JSONObject.quote(pw)})")}")
+                    log("ID/PW filled: ${eval("($FILL_IDPW_JS)(${JSONObject.quote(id)}, ${JSONObject.quote(pw)})")}")
                 }
                 "second" -> {
                     if (mailRounds >= 2) return snapshotFail("메일 인증 2회 실패: ${(err + " " + lastAlert).trim()}")
@@ -127,8 +127,8 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
                 }
                 "device" -> {
                     deviceClicks++
-                    if (deviceClicks <= 2) log("새 기기 등록: ${eval("(function(){var a=document.querySelector(\"a[href='javascript:setDevice();']\");if(a){a.click();return 'register'}return 'none'})()")}")
-                    else log("기기 등록 건너뜀: ${eval("(function(){var a=document.querySelector(\"a[href='javascript:nextProc();']\");if(a){a.click();return 'skip'}return 'none'})()")}")
+                    if (deviceClicks <= 2) log("device page -> register: ${eval("(function(){var a=document.querySelector(\"a[href='javascript:setDevice();']\");if(a){a.click();return 'register'}return 'none'})()")}")
+                    else log("device page -> skip: ${eval("(function(){var a=document.querySelector(\"a[href='javascript:nextProc();']\");if(a){a.click();return 'skip'}return 'none'})()")}")
                 }
             }
         }
@@ -146,13 +146,13 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
             try {
                 withContext(Dispatchers.IO) { reader.open() }
             } catch (e: Exception) {
-                log("메일 접속 실패: ${e.message}")
+                log("mail: IMAP connect failed: ${e.message}")
                 val auth = e is javax.mail.AuthenticationFailedException
                 return LoginResult(false, if (auth) "인증 메일 로그인 실패 (메일 주소·앱 비밀번호 확인)" else "인증 메일 접속 실패: ${e.message}", badCredentials = auth)
             }
-            log("메일 방식 선택: ${eval(CHOOSE_MAIL_JS)}")
+            log("2FA: choose email -> ${eval(CHOOSE_MAIL_JS)}")
             delay(1000)
-            log("인증번호 발송: ${eval(SEND_JS)}")
+            log("2FA: send code -> ${eval(SEND_JS)}")
 
             // 입력칸이 보일 때까지 최대 15초
             var ready = false
@@ -162,11 +162,11 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
                     if (!ready) delay(1000)
                 }
             }
-            if (!ready) { log("인증번호 입력칸을 찾지 못함"); return snapshotFail("인증번호 입력칸 없음") }
+            if (!ready) { log("2FA: code input not found"); return snapshotFail("인증번호 입력칸 없음") }
 
             val code = withContext(Dispatchers.IO) { reader.waitForCode() }
                 ?: return snapshotFail("인증번호 메일이 오지 않음 (KAIST에 등록된 외부 메일과 같은지 확인)")
-            log("인증번호 입력: ${eval("($FILL_CODE_JS)(${JSONObject.quote(code)})")}")
+            log("2FA: code filled -> ${eval("($FILL_CODE_JS)(${JSONObject.quote(code)})")}")
             return null
         } finally {
             withContext(Dispatchers.IO) { reader.close() }
@@ -174,8 +174,8 @@ class LoginDriver(private val ctx: Context, private val web: WebView) {
     }
 
     private suspend fun snapshotFail(reason: String): LoginResult {
-        val snap = try { eval(SNAPSHOT_JS) } catch (e: Exception) { "스냅샷 실패" }
-        log("실패: $reason\n--- 화면 정보 (입력값 제외) ---\n$snap\n---")
+        val snap = try { eval(SNAPSHOT_JS) } catch (e: Exception) { "snapshot failed: ${e.message}" }
+        log("FAIL: $reason\n--- page snapshot (input values excluded) ---\n$snap\n---")
         return LoginResult(false, reason)
     }
 

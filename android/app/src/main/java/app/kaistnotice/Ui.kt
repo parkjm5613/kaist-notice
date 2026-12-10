@@ -6,7 +6,10 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.animation.ValueAnimator
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import android.view.animation.PathInterpolator
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import android.text.InputType
@@ -68,8 +71,6 @@ object Ui {
         cornerRadius = dp(ctx, radiusDp).toFloat(); setColor(color)
     }
 
-    /** 상태바·내비게이션바 뒤까지 배경을 깔고, 내용은 그 안쪽에 둔다 (Android 15 강제 edge-to-edge 대응) */
-    @Suppress("DEPRECATION")
     /**
      * 뒤로가기. Android 16(타깃 36)부터는 onBackPressed가 불리지 않아 새 콜백도 등록한다.
      * (예전 기기·설정에서는 이 콜백이 무시되고 onBackPressed가 그대로 쓰임)
@@ -81,6 +82,8 @@ object Ui {
         }
     }
 
+    /** 상태바·내비게이션바 뒤까지 배경을 깔고, 내용은 그 안쪽에 둔다 (Android 15 강제 edge-to-edge 대응) */
+    @Suppress("DEPRECATION")
     fun edgeToEdge(a: Activity, root: View) {
         a.window.statusBarColor = Color.TRANSPARENT
         a.window.navigationBarColor = Color.TRANSPARENT
@@ -99,11 +102,41 @@ object Ui {
     }
 
     /** 테마에 맞춰 배경색과 상태바 아이콘 색(밝음/어두움)을 칠함 */
-    @Suppress("DEPRECATION")
     fun paintBars(a: Activity, root: View) {
+        barAnim?.cancel()
+        val c = bg(a)
+        root.setBackgroundColor(c)
+        a.window.decorView.setBackgroundColor(c)
+        barIcons(a, isDark(a))
+    }
+
+    private var barAnim: ValueAnimator? = null
+
+    /**
+     * 다크 모드 스위치용: 화면(웹)이 0.26초 동안 섞이며 바뀌는 것에 맞춰
+     * 상태바·내비게이션바 배경도 같은 시간·곡선으로 섞고, 아이콘 색은 절반 지점에서 바꿈.
+     */
+    fun paintBarsAnimated(a: Activity, root: View, durationMs: Long = 260, delayMs: Long = 32) {
+        val from = (root.background as? ColorDrawable)?.color ?: bg(a)
+        val to = bg(a)
         val dark = isDark(a)
-        root.setBackgroundColor(bg(a))
-        a.window.decorView.setBackgroundColor(bg(a))
+        barAnim?.cancel()
+        barAnim = ValueAnimator.ofArgb(from, to).apply {
+            duration = durationMs
+            startDelay = delayMs
+            interpolator = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)   // CSS ease와 같은 곡선
+            addUpdateListener { v ->
+                val c = v.animatedValue as Int
+                root.setBackgroundColor(c)
+                a.window.decorView.setBackgroundColor(c)
+            }
+            start()
+        }
+        root.postDelayed({ barIcons(a, dark) }, delayMs + durationMs / 2)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun barIcons(a: Activity, dark: Boolean) {
         if (Build.VERSION.SDK_INT >= 30) {
             val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
             a.window.insetsController?.setSystemBarsAppearance(if (dark) 0 else mask, mask)

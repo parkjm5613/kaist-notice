@@ -13,16 +13,16 @@
   --bg: #f4f4f5; --card: #ffffff; --soft: #f1f1f3; --line: #e7e7ea;
   --ink: #18181b; --sub: #52525b; --faint: #a1a1aa;
   --btn: #18181b; --btn-ink: #ffffff;
-  --work: #e8590c; --teach: #0c8599; --ok: #2f9e44; --warn: #e8590c; --bad: #e03131; --info: #1c7ed6;
+  --work: #e8590c; --teach: #0c8599; --ok: #2f9e44; --warn: #e8590c; --bad: #e03131; --info: #1c7ed6; --toast: rgba(255,255,255,.86);
   --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04); --seg-on: #ffffff;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) { --bg:#0b0b0d; --card:#17171a; --soft:#202024; --line:#2a2a2f; --ink:#f4f4f5; --sub:#b4b4bb; --faint:#71717a;
-    --btn:#f4f4f5; --btn-ink:#18181b; --work:#ff922b; --teach:#3bc9db; --info:#4dabf7; --shadow:none; --seg-on:#34343b; color-scheme: dark; }
+    --btn:#f4f4f5; --btn-ink:#18181b; --work:#ff922b; --teach:#3bc9db; --info:#4dabf7; --toast: rgba(46,46,52,.86); --shadow:none; --seg-on:#34343b; color-scheme: dark; }
 }
 :root[data-theme=dark] { --bg:#0b0b0d; --card:#17171a; --soft:#202024; --line:#2a2a2f; --ink:#f4f4f5; --sub:#b4b4bb; --faint:#71717a;
-  --btn:#f4f4f5; --btn-ink:#18181b; --work:#ff922b; --teach:#3bc9db; --info:#4dabf7; --shadow:none; --seg-on:#34343b; color-scheme: dark; }
+  --btn:#f4f4f5; --btn-ink:#18181b; --work:#ff922b; --teach:#3bc9db; --info:#4dabf7; --toast: rgba(46,46,52,.86); --shadow:none; --seg-on:#34343b; color-scheme: dark; }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); overflow-x: clip;
   font: 16px/1.5 "Pretendard Variable", Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
@@ -197,9 +197,6 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .row .v { color: var(--sub); font-size: 13.5px; text-align: right; max-width: 58%; overflow-wrap: anywhere; }
   .row svg.i { color: var(--faint); width: 18px; height: 18px; }
   .done { font-size: 12.5px; font-weight: 650; padding: 6px 10px; border-radius: 10px; background: var(--soft); color: var(--ok); white-space: nowrap; }
-  select { padding: 8px 30px 8px 12px; border-radius: 10px; background: var(--soft); font-weight: 600; font-size: 14px; appearance: none;
-    background-image: linear-gradient(45deg, transparent 50%, var(--sub) 50%), linear-gradient(135deg, var(--sub) 50%, transparent 50%);
-    background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
   pre.diag { white-space: pre-wrap; font-size: 11.5px; background: var(--card); border-radius: 16px; padding: 14px; max-height: 300px; overflow: auto; color: var(--sub); margin: 10px 0 0;
     transition: background-color .45s ease; }
   /* 꾹 눌러 복사: 누르는 동안 바탕이 천천히 짙어짐 */
@@ -209,10 +206,20 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .row svg.i { transition: transform .26s cubic-bezier(.25,.8,.25,1); }
   .row.open svg.i { transform: rotate(90deg); }
   .row .k + .done, .row .k + .v { margin-left: auto; }
+  /* 확인 주기: 작은 세그먼트 */
+  .mseg { position: relative; display: flex; gap: 2px; padding: 3px; background: var(--soft); border-radius: 11px; flex: none; }
+  .mseg .pill { top: 3px; bottom: 3px; border-radius: 8px; background: var(--seg-on); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .mseg button { position: relative; z-index: 1; padding: 6px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--sub);
+    font-variant-numeric: tabular-nums; transition: color .25s ease; }
+  .mseg button.on { color: var(--ink); }
   .ver { text-align: center; font-size: 12px; color: var(--faint); margin-top: 28px; }
-  .toast { position: fixed; left: 50%; bottom: 100px; transform: translate(-50%, 3px); background: var(--btn); color: var(--btn-ink); padding: 11px 16px;
-    border-radius: 14px; font-size: 14px; font-weight: 550; opacity: 0; transition: opacity .22s ease, transform .3s cubic-bezier(.25,.8,.25,1); pointer-events: none; z-index: 20; white-space: nowrap; }
-  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  /* 알림 메시지: 하단 탭바와 같은 결의 떠 있는 둥근 알약 */
+  .toast { position: fixed; left: 50%; bottom: 96px; z-index: 40; max-width: calc(100% - 48px); padding: 9px 16px; border-radius: 999px;
+    background: var(--toast); color: var(--ink); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+    box-shadow: 0 6px 24px rgba(0,0,0,.10), 0 0 0 1px var(--line); font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+    opacity: 0; transform: translate(-50%, 8px) scale(.96); transition: opacity .2s ease, transform .3s cubic-bezier(.25,.8,.25,1); }
+  .toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
 </style>
 <style>
   html, body { overscroll-behavior-y: none; }
@@ -375,7 +382,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   // ---------- 유틸 ----------
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1600); }
   const catNow = () => (state.status && state.status.category) || DEFAULT_CAT;
   const catName = () => catNow().name || DEFAULT_CAT.name;
   function shortDate(d) { const m = /(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})/.exec(d || ''); return m ? `${+m[2]}.${+m[3]} ${m[4]}:${m[5]}` : (d || ''); }
@@ -407,7 +414,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     pill.style.transform = `translateX(${on.offsetLeft}px)`;
     if (!animate) { void pill.offsetWidth; pill.style.transition = ''; }
   }
-  const placeAll = () => document.querySelectorAll('nav, .seg').forEach(b => placePill(b, false));
+  const placeAll = () => document.querySelectorAll('nav, .seg, .mseg').forEach(b => placePill(b, false));
   const mainItems = () => $('#main').querySelectorAll(':scope > *:not(#list), #list > *');
 
   // ---------- 테마 ----------
@@ -587,7 +594,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     html += '<div class="sect">기능</div><div class="group">' +
       '<button class="row" data-act="openChat"><span class="k">개인 커스텀<span class="s">‘' + esc(c.name) + '’ 기준 바꾸기</span></span>' +
         (s.aiEnabled ? done('사용 중') : '<span class="v">키 필요</span>') + ICON.chev + '</button>' +
-      row('확인 주기', '<select id="interval" aria-label="확인 주기">' + [15, 30, 60].map(m => '<option value="' + m + '"' + (s.interval == m ? ' selected' : '') + '>' + m + '분</option>').join('') + '</select>') +
+      row('확인 주기', '<div class="mseg" id="interval" role="radiogroup" aria-label="확인 주기"><span class="pill"></span>' +
+        [15, 30, 60].map(m => '<button data-min="' + m + '" role="radio" aria-checked="' + (s.interval == m) + '"' + (s.interval == m ? ' class="on"' : '') + '>' + m + '분</button>').join('') + '</div>') +
       row('다크 모드', darkSwitch()) +
       '</div>';
     html += '<div class="sect">문제 해결</div><div class="group">' +
@@ -597,8 +605,15 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     const ver = s.versionName ? (/^\d/.test(s.versionName) ? 'v' + s.versionName : s.versionName) : '';
     html += '<div class="ver">' + esc(ver) + '</div>';
     $('#main').innerHTML = html;
-    const sel = $('#interval');
-    if (sel) sel.onchange = () => { if (DEMO) { toast('앱에서만 동작해요'); return; } A.setInterval(parseInt(sel.value, 10)); toast(sel.value + '분마다 확인할게요'); };
+    placePill($('#interval'), false);
+  }
+  function setIntervalMin(btn) {
+    const box = $('#interval');
+    if (!box || btn.classList.contains('on')) return;
+    box.querySelectorAll('button').forEach(b => { const on = b === btn; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    placePill(box, true);
+    const m = parseInt(btn.dataset.min, 10);
+    if (DEMO) state.status.interval = m; else A.setInterval(m);
   }
 
   // ---------- 기록: 누르면 펼치고, 꾹 누르면 복사 ----------
@@ -613,13 +628,12 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     if (rowEl) rowEl.classList.add('open');
     box.innerHTML = '<pre class="diag" data-long="copy">' + esc(DEMO ? '(미리보기 기록)' : (A.getDiagnostics() || '기록 없음')) + '</pre>';
     enter(box.children, { dy: 4 });
-    toast('꾹 누르면 복사돼요');
+    toast('길게 눌러 복사');
   }
   function copyDiag() {
     if (DEMO) { toast('앱에서만 동작해요'); return; }
     A.copyDiagnostics();
-    if (typeof A.haptic === 'function') A.haptic();
-    toast('기록을 복사했어요');
+    if (typeof A.haptic === 'function') A.haptic();   // 복사됐다는 신호는 짧은 진동으로만
   }
   let lp = null, lpFired = false;
   const lpCancel = () => { if (!lp) return; clearTimeout(lp.h); lp.t.classList.remove('pressing'); lp = null; };
@@ -785,6 +799,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     if (say) { sendChat(say.dataset.say); return; }
     const card = e.target.closest('.card[data-id]');
     if (card) { openNotice(card.dataset.id); return; }
+    const mi = e.target.closest('[data-min]');
+    if (mi) { setIntervalMin(mi); return; }
     const f = e.target.closest('[data-filter]');
     if (f) { setFilter(f.dataset.filter); return; }
     const sw = e.target.closest('#darkSwitch');
@@ -912,13 +928,13 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   function disarm() { clearTimeout(chat.arm); chat.arm = null; const b = $('#chatReset'); b.classList.remove('confirm'); b.textContent = '기본 설정'; }
   $('#chatReset').onclick = () => {
     if (!chat.arm) {
-      if (!catNow().custom && !chat.msgs.length) { toast('이미 기본 설정이에요'); return; }
+      if (!catNow().custom && catName() === DEFAULT_CAT.name && !chat.msgs.length) { toast('이미 기본 설정이에요'); return; }
       const b = $('#chatReset'); b.classList.add('confirm'); b.textContent = '되돌릴까요?';
       chat.arm = setTimeout(disarm, 2800);
       return;
     }
     disarm();
-    if (DEMO) state.status.category = Object.assign({}, DEFAULT_CAT, { name: catName() });
+    if (DEMO) state.status.category = Object.assign({}, DEFAULT_CAT);
     else if (typeof A.resetCategory === 'function') { try { state.status.category = JSON.parse(A.resetCategory()); } catch (e) {} }
     chat.msgs = []; chat.pending = null; saveChat();
     renderChat();
