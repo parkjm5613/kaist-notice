@@ -53,6 +53,11 @@ object Store {
         } catch (e: Exception) { 0L }
     }
     fun noticeMs(n: JSONObject): Long = dateMs(n.optString("date")).takeIf { it > 0 } ?: dateMs(n.optString("fetchedAt"))
+    /**
+     * 기간은 달력 날짜가 아니라 지금부터 거슬러 올라간 시간 (공지 등록 시각 기준):
+     * 1일 = 24시간, 3일 = 72시간, 일주일 = 168시간, 한 달 = 30 × 24시간.
+     * 과거 공지 채우기(cutoff)와 AI 판단 범위(aiCut)도 같은 방식 (지금 − 일수 × 24시간)
+     */
     private fun within(n: JSONObject, days: Int, now: Long): Boolean {
         val t = noticeMs(n)
         return t == 0L || now - t <= days * DAY_MS

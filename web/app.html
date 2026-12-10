@@ -1442,7 +1442,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   $('#sheetBg').onclick = closeRename;
 
   // ---------- 검색 범위 (전체 공지·분류마다 기간) ----------
-  const RANGE_LABEL = { 1: '하루', 3: '3일', 7: '일주일', 30: '한 달', 90: '3개월', 180: '6개월', 365: '1년' };
+  // 기간은 날짜가 아니라 지금부터 거슬러 올라간 시간: 1일 = 24시간, 3일 = 72시간, 일주일 = 7×24시간, 한 달 = 30×24시간 (계산은 앱이 함)
+  const RANGE_LABEL = { 1: '1일', 3: '3일', 7: '일주일', 30: '한 달' };
   const RANGE_CHOICES = [1, 3, 7, 30];          // 항목 (새 항목은 1일)
   const RANGE_CHOICES_ALL = [1, 3, 7, 30];          // 전체 공지 (AI 안 씀)
   const RANGE_OK = DEMO || (!!A && typeof A.setRange === 'function');
@@ -1456,7 +1457,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     const cur = rangeOf(id), choices = id === 'all' ? RANGE_CHOICES_ALL : RANGE_CHOICES;
     return '<div class="rgrow"><div class="rgname">' + (color ? '<i style="--dot:' + color + '"></i>' : '') + esc(name) + '</div>' +
       '<div class="mseg" data-range="' + esc(id) + '" role="radiogroup" aria-label="' + esc(name) + ' 검색 범위"><span class="pill"></span>' +
-      choices.map(d => '<button data-days="' + d + '" role="radio" aria-checked="' + (d === cur) + '"' + (d === cur ? ' class="on"' : '') + '>' + (id !== 'all' && d === 1 ? '1일' : RANGE_LABEL[d]) + '</button>').join('') +
+      choices.map(d => '<button data-days="' + d + '" role="radio" aria-checked="' + (d === cur) + '"' + (d === cur ? ' class="on"' : '') + '>' + RANGE_LABEL[d] + '</button>').join('') +
       '</div>' + (id === 'all' ? '' : '<div class="rgwarn"' + (cur >= 7 ? '' : ' hidden') + '>' + RANGE_WARN + '</div>') + '</div>';
   }
   // 항목마다 (전체 공지 범위는 전체 공지 탭 제목 옆에서)
