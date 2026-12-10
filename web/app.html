@@ -30,10 +30,10 @@ html, body { margin: 0; background: var(--bg); color: var(--ink); overflow-x: cl
 button, select { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 /* 테마 전환: 화면 전체가 조용히 섞이며 바뀜 */
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; animation-timing-function: ease; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .26s; animation-timing-function: ease; }
 html.theming, html.theming * { transition: background-color .35s ease, color .35s ease, border-color .35s ease, box-shadow .35s ease !important; }
 /* 움직이는 선택 표시(탭바·세그먼트) */
-.pill { position: absolute; left: 0; z-index: 0; pointer-events: none; transition: transform .28s cubic-bezier(.25,.8,.25,1), width .28s cubic-bezier(.25,.8,.25,1); }
+.pill { position: absolute; left: 0; z-index: 0; pointer-events: none; transition: transform .26s cubic-bezier(.25,.8,.25,1), width .26s cubic-bezier(.25,.8,.25,1); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -47,7 +47,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .status i { position: relative; }
   .status i.ok { background: var(--ok); }
   .status i.ok::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--ok); animation: breathe 4s ease-out infinite; }
-  @keyframes breathe { 0% { transform: scale(1); opacity: .3; } 55%, 100% { transform: scale(2.2); opacity: 0; } } .status i.warn { background: var(--warn); } .status i.bad { background: var(--bad); }
+  @keyframes breathe { 0% { transform: scale(1); opacity: .25; } 55%, 100% { transform: scale(2.1); opacity: 0; } } .status i.warn { background: var(--warn); } .status i.bad { background: var(--bad); }
   .ibtn { width: 44px; height: 44px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); display: grid; place-items: center; color: var(--ink); flex: none; }
   .ibtn { transition: transform .2s ease; }
   .ibtn:active { transform: scale(.96); }
@@ -84,23 +84,23 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .seg button { position: relative; z-index: 1; flex: 1; padding: 9px 4px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--sub); white-space: nowrap; transition: color .25s ease; }
   .seg button.on { color: var(--ink); }
   /* 다크 모드 스위치: 둥근 사각형 트랙 + 같은 곡률의 손잡이, 안에 해/달 */
-  .switch { --on: #18181b; position: relative; width: 44px; height: 26px; border-radius: 12px; background: var(--line); flex: none;
+  .switch { --on: #18181b; position: relative; width: 48px; height: 26px; border-radius: 12px; background: var(--line); flex: none;
     transition: background-color .3s ease; }
   :root[data-theme=dark] .switch { --on: #5b5b66; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .switch { --on: #5b5b66; } }
   .switch .knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 9px; background: #fff;
     box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 1px 4px rgba(0,0,0,.05); display: grid; place-items: center;
-    transition: transform .3s cubic-bezier(.25,.8,.25,1), width .18s ease; }
+    transition: transform .28s cubic-bezier(.25,.8,.25,1), width .18s ease; }
   .switch svg { grid-area: 1 / 1; width: 11px; height: 11px; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
     transition: opacity .22s ease, transform .34s cubic-bezier(.25,.8,.25,1); }
   .switch .sun { stroke: #a1a1aa; }
   .switch .moon { stroke: #18181b; opacity: 0; transform: rotate(-40deg) scale(.7); }
   .switch.on { background: var(--on); }
-  .switch.on .knob { transform: translateX(18px); }
+  .switch.on .knob { transform: translateX(22px); }
   .switch.on .sun { opacity: 0; transform: rotate(40deg) scale(.7); }
   .switch.on .moon { opacity: 1; transform: none; }
   .switch:active .knob { width: 23px; }                     /* 누르는 동안 살짝 늘어남 */
-  .switch.on:active .knob { transform: translateX(15px); }
+  .switch.on:active .knob { transform: translateX(19px); }
   .seg button em { font-style: normal; color: var(--faint); font-weight: 500; margin-left: 3px; }
   .card { display: block; width: 100%; text-align: left; background: var(--card); border-radius: 20px; padding: 16px 18px; margin-top: 10px; box-shadow: var(--shadow); }
   .card { transition: transform .22s ease, background-color .22s ease; }
@@ -151,7 +151,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   /* 상세가 열릴 때 뒤쪽 목록이 살짝 밀리며 흐려짐 */
   .top, #banners, main { transform: translateY(var(--pull, 0px)); transition: transform .34s cubic-bezier(.25,.8,.25,1), opacity .34s ease; }
   body.pulling .top, body.pulling #banners, body.pulling main { transition: none; }
-  body.detail-open .top, body.detail-open #banners, body.detail-open main { transform: translateX(-10px); opacity: .65; }
+  body.detail-open .top, body.detail-open #banners, body.detail-open main { transform: translateX(-8px); opacity: .7; }
   .dtop { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; padding: 12px 16px; background: var(--bg); }
   .dwrap { padding: 4px 16px 112px; }
   .dtitle { font-size: 22px; font-weight: 750; line-height: 1.38; margin: 10px 2px 14px; letter-spacing: -0.025em; text-wrap: balance; }
@@ -193,7 +193,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     background-image: linear-gradient(45deg, transparent 50%, var(--sub) 50%), linear-gradient(135deg, var(--sub) 50%, transparent 50%);
     background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
   pre.diag { white-space: pre-wrap; font-size: 11.5px; background: var(--card); border-radius: 16px; padding: 14px; max-height: 300px; overflow: auto; color: var(--sub); margin-top: 10px; }
-  .toast { position: fixed; left: 50%; bottom: 100px; transform: translate(-50%, 4px); background: var(--btn); color: var(--btn-ink); padding: 11px 16px;
+  .toast { position: fixed; left: 50%; bottom: 100px; transform: translate(-50%, 3px); background: var(--btn); color: var(--btn-ink); padding: 11px 16px;
     border-radius: 14px; font-size: 14px; font-weight: 550; opacity: 0; transition: opacity .22s ease, transform .3s cubic-bezier(.25,.8,.25,1); pointer-events: none; z-index: 20; white-space: nowrap; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
 </style>
@@ -270,7 +270,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 
   // ---------- 움직임 ----------
   // 요소들이 아래에서 살짝 떠오르며 순서대로 나타남
-  function enter(els, { dx = 0, dy = 4, base = 0, step = 16, max = 5, dur = 300 } = {}) {
+  function enter(els, { dx = 0, dy = 3, base = 0, step = 14, max = 5, dur = 280 } = {}) {
     if (RM) return;
     [...els].forEach((el, i) => el.animate(
       [{ opacity: 0, transform: `translate(${dx}px, ${dy}px)` }, { opacity: 1, transform: 'none' }],
@@ -352,7 +352,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     if (unread !== state.unread) {
       $('#unread').innerHTML = unread ? '<span class="badge">' + unread + '</span>' : '';
       const bd = $('#unread .badge');
-      if (bd && state.unread != null && !RM) bd.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' });
+      if (bd && state.unread != null && !RM) bd.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.1)' }, { transform: 'scale(1)' }], { duration: 240, easing: 'ease-out' });
       state.unread = unread;
     }
     if (state.tab === 'settings') renderSettings(); else renderList();
@@ -435,7 +435,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     leave(list).then(() => {
       list.getAnimations().forEach(a => a.cancel());
       list.innerHTML = listHtml();
-      enter(list.children, { dx: dir * 4, dy: 0, step: 12, dur: 240 });
+      enter(list.children, { dx: dir * 3, dy: 0, step: 10, dur: 220 });
     });
   }
 
@@ -511,9 +511,9 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     const d = $('#detail'); d.scrollTop = 0;
     d.classList.add('open'); d.setAttribute('aria-hidden', 'false');
     document.body.classList.add('detail-open');
-    enter($('#dbody').children, { base: 110, step: 20, dy: 4 });
-    if (!RM) $('#openPortal').animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
-      { duration: 300, delay: 180, easing: EASE, fill: 'backwards' });
+    enter($('#dbody').children, { base: 100, step: 16, dy: 3 });
+    if (!RM) $('#openPortal').animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 280, delay: 160, easing: EASE, fill: 'backwards' });
     $('#dcontent').addEventListener('click', e => {
       const a = e.target.closest('a'); if (!a) return;
       e.preventDefault(); const href = a.getAttribute('href'); if (href && /^https?:/i.test(href)) api.open(href);
@@ -547,8 +547,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     leave(main).then(() => {
       main.getAnimations().forEach(a => a.cancel());
       window.scrollTo(0, 0);
-      render({ dx: dir * 5, dy: 0, step: 12, dur: 260 });
-      if (!RM) $('#htitle').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease' });
+      render({ dx: dir * 4, dy: 0, step: 10, dur: 240 });
+      if (!RM) $('#htitle').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease' });
     });
   }
   document.querySelectorAll('nav button').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
@@ -559,7 +559,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   // 지금 확인. 끝나면 목록을 다시 그리고 onDone 호출
   function checkNow(onDone) {
     const btn = $('#refresh'); btn.classList.add('spin');
-    const finish = msg => { btn.classList.remove('spin'); render({ dy: 3, step: 12 }); toast(msg); if (onDone) onDone(); };
+    const finish = msg => { btn.classList.remove('spin'); render({ dy: 2, step: 10 }); toast(msg); if (onDone) onDone(); };
     if (DEMO) { setTimeout(() => finish('최신 상태예요 (미리보기)'), 1100); return; }
     const before = state.status.lastAttempt; let n = 0;
     A.checkNow();
@@ -630,7 +630,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       // 스위치가 먼저 미끄러지고, 이어서 테마가 번짐
       const on = !sw.classList.contains('on');
       sw.classList.toggle('on', on); sw.setAttribute('aria-checked', on);
-      setTimeout(() => setTheme(on ? 'dark' : 'light'), RM ? 0 : 240);   // 손잡이가 다 간 뒤 화면이 바뀜
+      setTimeout(() => setTheme(on ? 'dark' : 'light'), RM ? 0 : 220);   // 손잡이가 다 간 뒤 화면이 바뀜
       return;
     }
     const act = e.target.closest('[data-act]');
@@ -661,11 +661,11 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   render();
   placeAll();
   if (!RM) {
-    enter(document.querySelectorAll('.top h1, .top .status, .top .ibtn'), { dy: 3, step: 24 });
-    enter($('#banners').children, { base: 50, dy: 3 });
-    enter(mainItems(), { base: 80, step: 18 });
-    $('nav').animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
-      { duration: 320, delay: 140, easing: EASE, fill: 'backwards' });
+    enter(document.querySelectorAll('.top h1, .top .status, .top .ibtn'), { dy: 3, step: 20 });
+    enter($('#banners').children, { base: 40, dy: 3 });
+    enter(mainItems(), { base: 70, step: 15 });
+    $('nav').animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 300, delay: 120, easing: EASE, fill: 'backwards' });
   }
   if (document.fonts) document.fonts.ready.then(placeAll);
   addEventListener('resize', placeAll);
