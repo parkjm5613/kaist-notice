@@ -57,6 +57,13 @@ object Portal {
     }
 
     /** 공지 목록 한 페이지 (10개). 오래된 순서가 아니라 최신 순서. */
+    /** 쪽 단위 목록 (쪽 번호와 한 쪽 크기 모두 포털이 지원함: 2026-12 확인) */
+    fun listPaged(ctx: Context, page: Int, size: Int): List<JSONObject> {
+        val root = JSONObject(get(ctx, "$BASE/wz/api/board/recents?menuNo=21&pageIndex=$page&recordCountPerPage=$size", authProbe = true))
+        val arr: JSONArray = root.optJSONArray("data") ?: JSONArray()
+        return List(arr.length()) { arr.getJSONObject(it) }
+    }
+
     fun listRecent(ctx: Context, n: Int): List<JSONObject> {
         val root = JSONObject(get(ctx, recentUrl(n), authProbe = true))
         val arr: JSONArray = root.optJSONArray("data") ?: JSONArray()

@@ -151,7 +151,7 @@ class MainActivity : Activity() {
         sb.append("lastError=${st("lastError")}\n")
         sb.append("configured=${Secrets.portalConfigured(this)} loginBlocked=${Store.getFlag(this, "loginBlocked")} ")
         sb.append("batteryExempt=${batteryExempt()} notifAllowed=${Notifier.allowed(this)} interval=${Store.intervalMin(this)}min theme=${Store.themeMode(this)}\n")
-        sb.append("ranges: all=${Store.rangeDays(this, "all")}d ${cats.joinToString(" ") { "${it.id}=${Store.rangeDays(this, it.id)}d" }} max=${Store.maxRangeDays(this)}d backfillReached=${Store.getLong(this, "backfillReached")} cursor=${Store.getLong(this, "backfillCursor")}\n")
+        sb.append("ranges: all=${Store.rangeDays(this, "all")}d ${cats.joinToString(" ") { "${it.id}=${Store.rangeDays(this, it.id)}d" }} max=${Store.maxRangeDays(this)}d aiRange=${Store.maxCategoryRangeDays(this)}d backfillReached=${Store.getLong(this, "backfillReached")} page=${Store.getLong(this, "backfillPage")}\n")
         sb.append("ai=${ai?.label ?: "none"} prefer=${Store.aiPrefer(this)} geminiKey=${Secrets.has(this, Secrets.GEMINI_KEY)} claudeKey=${Secrets.has(this, Secrets.CLAUDE_KEY)} geminiModel=${st("geminiModel")}\n")
         sb.append("--- categories (${cats.size}) ---\n")
         cats.forEach { sb.append("${it.id}: name=\"${it.name}\" pay=${it.pay} keywords=${it.keywords.size} default=${it.rulesDefault}\n") }
@@ -164,9 +164,9 @@ class MainActivity : Activity() {
     }
 
     /** 분류가 바뀌면 받아 둔 최근 공지를 새 기준으로 다시 판단 (화면을 닫아도 계속) */
-    private fun startRejudge(why: String) {
+    private fun startRejudge(why: String, onlyUnjudged: Boolean = false) {
         val app = applicationContext
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { Checker.rejudge(app, why) }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { Checker.rejudge(app, why, onlyUnjudged) }
     }
 
     /** {all: 7, categories: {id: days}, choices: [...]} */
@@ -174,7 +174,7 @@ class MainActivity : Activity() {
         val cats = JSONObject()
         Store.categories(this).forEach { cats.put(it.id, Store.rangeDays(this, it.id)) }
         return JSONObject().put("all", Store.rangeDays(this, "all")).put("categories", cats)
-            .put("choices", JSONArray(Store.RANGE_CHOICES))
+            .put("choices", JSONArray(Store.RANGE_CHOICES)).put("choicesAll", JSONArray(Store.RANGE_CHOICES_ALL))
     }
 
     private fun batteryExempt(): Boolean =
@@ -198,6 +198,27 @@ class MainActivity : Activity() {
             return arr.toString()
         }
 
+        /** 목록만 받아 둔 공지의 본문을 지금 받기 → window.onNoticeBody(id, html|null) */
+        @JavascriptInterface
+        fun loadBody(id: String) {
+            val nid = id.toLongOrNull() ?: return
+            Thread {
+                // 받았는데 본문이 비어 있으면 "", 못 받았으면 null
+                val html = try {
+                    Portal.detail(ctx, nid)?.optString("pstCn")?.also { if (it.isNotBlank()) Store.saveBody(ctx, nid, it) }
+                } catch (e: Exception) {
+                    Store.diag(ctx, "loadBody: $nid ${e.javaClass.simpleName}: ${e.message}"); null
+                }
+                runOnUiThread {
+                    web.evaluateJavascript("window.onNoticeBody && window.onNoticeBody(${JSONObject.quote(id)}, ${if (html == null) "null" else JSONObject.quote(html)})", null)
+                }
+            }.start()
+        }
+
+        /** 사용 한도 화면 */
+        @JavascriptInterface
+        fun getUsage(): String = Ai.usageJson(ctx).toString()
+
         /** 공지 목록이 바뀌었는지 (바뀌었을 때만 화면이 목록을 다시 받음) */
         @JavascriptInterface
         fun getNoticesVersion(): String = Store.getLong(ctx, "noticesVersion").toString() + ":" +
@@ -207,9 +228,13 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun setRange(scope: String, days: Int): String {
             val before = Store.maxRangeDays(ctx)
+            val aiBefore = Store.maxCategoryRangeDays(ctx)
             Store.setRangeDays(ctx, scope, days)
             val after = Store.maxRangeDays(ctx)
-            Store.diag(ctx, "range: $scope=$days (max $before -> $after)")
+            val aiAfter = Store.maxCategoryRangeDays(ctx)
+            Store.diag(ctx, "range: $scope=$days (max $before -> $after, ai $aiBefore -> $aiAfter)")
+            // 분류 범위가 넓어지면 목록만 받아 둔 공지도 판단 대상이 됨
+            if (aiAfter > aiBefore) startRejudge("range widened", onlyUnjudged = true)
             if (after > before) Scheduler.runNow(ctx, "range")      // 더 넓어지면 과거 공지를 바로 받기 시작
             else Thread { Store.prune(ctx) }.start()                // 좁아지면 범위 밖 정리
             return rangesJson().toString()

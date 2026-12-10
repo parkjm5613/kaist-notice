@@ -13,8 +13,10 @@ object Store {
     private const val MAX_KNOWN = 40_000
     private const val MAX_DIAG = 60_000
     private const val DAY_MS = 86_400_000L
-    /** 검색 범위 선택지 (일): 일주일, 한 달, 3개월, 6개월, 1년 */
+    /** 검색 범위 선택지 (일). 분류: 일주일~1년 / 전체 공지: 하루~3개월 */
     val RANGE_CHOICES = listOf(7, 30, 90, 180, 365)
+    val RANGE_CHOICES_ALL = listOf(1, 3, 7, 30, 90)
+    fun rangeChoices(scope: String) = if (scope == "all") RANGE_CHOICES_ALL else RANGE_CHOICES
     const val DEFAULT_ALL_RANGE = 7
     const val DEFAULT_CATEGORY_RANGE = 30
 
@@ -30,11 +32,13 @@ object Store {
     /** scope: "all"(전체 공지) 또는 분류 id */
     fun rangeDays(ctx: Context, scope: String): Int {
         val def = if (scope == "all") DEFAULT_ALL_RANGE else DEFAULT_CATEGORY_RANGE
-        return prefs(ctx).getInt("range_$scope", def).let { if (it in RANGE_CHOICES) it else def }
+        return prefs(ctx).getInt("range_$scope", def).let { if (it in rangeChoices(scope)) it else def }
     }
     fun setRangeDays(ctx: Context, scope: String, days: Int) {
-        if (days in RANGE_CHOICES) prefs(ctx).edit().putInt("range_$scope", days).apply()
+        if (days in rangeChoices(scope)) prefs(ctx).edit().putInt("range_$scope", days).apply()
     }
+    /** 분류 검색 범위 중 가장 먼 것: 이 안의 공지만 AI가 판단 */
+    fun maxCategoryRangeDays(ctx: Context): Int = categories(ctx).map { rangeDays(ctx, it.id) }.maxOrNull() ?: DEFAULT_CATEGORY_RANGE
     /** 공지를 받아 둬야 하는 가장 먼 기간 (전체 공지와 모든 분류 중 최대) */
     fun maxRangeDays(ctx: Context): Int =
         (listOf(rangeDays(ctx, "all")) + categories(ctx).map { rangeDays(ctx, it.id) }).maxOrNull() ?: DEFAULT_ALL_RANGE
@@ -74,6 +78,15 @@ object Store {
     }
 
     fun readBody(ctx: Context, id: Long): String = bodyFile(ctx, id).let { if (it.exists()) it.readText() else "" }
+
+    /** 목록만 받아 둔 공지의 본문을 나중에 받았을 때 */
+    fun saveBody(ctx: Context, id: Long, html: String) {
+        synchronized(lock) {
+            bodyFile(ctx, id).writeText(html)
+            val list = loadNotices(ctx)
+            list.firstOrNull { it.optLong("id") == id }?.let { it.remove("noBody"); saveNotices(ctx, list) }
+        }
+    }
 
     /**
      * 보관 규칙 (검색 범위 기준):
@@ -124,6 +137,7 @@ object Store {
     fun getNotice(ctx: Context, id: Long): JSONObject? {
         val n = loadNotices(ctx).firstOrNull { it.optLong("id") == id } ?: return null
         if (!n.has("html")) n.put("html", readBody(ctx, id))
+        if (n.optString("html").isBlank()) n.put("noBody", true)
         return n
     }
 

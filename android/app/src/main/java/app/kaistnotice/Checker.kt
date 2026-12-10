@@ -15,11 +15,11 @@ object Checker {
     private val mutex = Mutex()
     private const val NEW_WINDOW = 50        // 확인할 때 받는 최근 공지 수
     private const val FIRST_RUN_NEW = 10     // 첫 실행에서 '새 공지'로 칠 개수
-    /** 과거 공지 채우기: 한 번 확인할 때 쓸 시간과 최대 개수 (작업 시간 제한 10분 안에서) */
+    /** 과거 공지 채우기: 한 번 확인할 때 쓸 시간과 AI 판단 최대 개수 (작업 시간 제한 10분 안에서) */
     private const val BACKFILL_BUDGET_MS = 240_000L
-    private const val BACKFILL_MAX = 300
-    /** 과거 공지 채우기에서 한 번에 요청할 목록 크기 */
-    private const val LIST_MAX = 500
+    private const val BACKFILL_AI_MAX = 300
+    /** 과거 공지 채우기에서 한 쪽에 받을 목록 크기 */
+    private const val PAGE_SIZE = 500
 
     suspend fun run(ctx: Context, trigger: String): String = mutex.withLock {
         val app = ctx.applicationContext
@@ -51,14 +51,18 @@ object Checker {
      * AI가 있으면 '다시 판단할 것'으로 표시만 하고 최신순으로 조금씩 (한도·작업 시간 때문),
      * 없으면 키워드 규칙으로 바로. 다시 판단으로 알림 대상이 돼도 푸시 알림은 보내지 않음.
      */
-    suspend fun rejudge(ctx: Context, why: String = "ai key") = mutex.withLock {
+    suspend fun rejudge(ctx: Context, why: String = "ai key", onlyUnjudged: Boolean = false) = mutex.withLock {
         val app = ctx.applicationContext
         Store.setStatus(app, "rejudging", "1")
         try {
             val list = Store.loadNotices(app)
             val hasAi = Ai.provider(app) != null
             Store.diag(app, "rejudge: start ($why, ${list.size} notices, ai=${Ai.provider(app)?.label ?: "none"})")
+            val aiCut = System.currentTimeMillis() - Store.maxCategoryRangeDays(app) * 86_400_000L
             for (n in list) {
+                // 분류 검색 범위 밖(전체 공지에만 보이는 공지)은 판단하지 않음
+                if (Store.noticeMs(n).let { it in 1 until aiCut }) continue
+                if (onlyUnjudged && n.optString("by") != "list") continue     // 범위를 넓혔을 때: 목록만 받아 둔 공지만
                 if (hasAi) n.put("aiPending", true).put("rejudged", true)
                 else applyJudgement(n, Classifier.classify(app, n.str("board"), n.str("dept"), n.str("title"), bodyText(app, n)))
             }
@@ -190,12 +194,17 @@ object Checker {
      */
     private fun catchUpAi(ctx: Context) {
         if (Ai.provider(ctx) == null || Ai.blockedUntil(ctx) > 0L) return
-        val pending = Store.loadNotices(ctx).filter { it.optBoolean("aiPending") }
+        val aiCut = System.currentTimeMillis() - Store.maxCategoryRangeDays(ctx) * 86_400_000L
+        val pending = Store.loadNotices(ctx).filter { it.optBoolean("aiPending") && Store.noticeMs(it).let { t -> t == 0L || t >= aiCut } }
             .sortedByDescending { it.optLong("id") }.take(CATCH_UP_PER_RUN)
         if (pending.isEmpty()) return
         val updated = mutableListOf<JSONObject>()
         var notified = 0
         for (n in pending) {
+            if (n.optBoolean("noBody") || bodyText(ctx, n).isBlank()) {      // 본문이 없으면(목록만 받았거나 정리됨) 본문부터
+                val d = try { Portal.detail(ctx, n.optLong("id")) } catch (e: SessionExpired) { throw e } catch (e: Exception) { null }
+                d?.str("pstCn")?.takeIf { it.isNotBlank() }?.let { n.put("html", it); n.remove("noBody") }
+            }
             val j = Classifier.classify(ctx, n.str("board"), n.str("dept"), n.str("title"), bodyText(ctx, n))
             if (j.aiPending) break      // 또 한도에 걸림 → 다음 확인 때 이어서
             val wasNotify = n.optBoolean("notify")
@@ -249,76 +258,70 @@ object Checker {
             .put("fetchedAt", Store.now())
     }
 
+    /** 목록 한 줄만으로 만든 공지 (본문·AI 없이, 전체 공지 표시용). 본문은 열 때 받음 */
+    private fun lightNotice(r: JSONObject): JSONObject {
+        val id = r.optLong("pstNo"); val boardNo = r.optLong("boardNo")
+        return JSONObject()
+            .put("id", id).put("boardNo", boardNo).put("board", r.str("boardNm"))
+            .put("title", r.str("pstTtl")).put("dept", r.str("pstWrtrDeptNm"))
+            .put("writer", r.str("pstWrtrNm")).put("date", r.str("regDt"))
+            .put("attachments", r.optInt("atchFileCnt", 0))
+            .put("url", Portal.viewUrl(boardNo, id))
+            .put("category", "none").put("notify", false).put("by", "list").put("reason", "")
+            .put("read", true).put("past", true).put("noBody", true)
+            .put("fetchedAt", Store.now())
+    }
+
     /**
-     * 과거 공지 채우기 (알림 없이): 검색 범위 중 가장 먼 기간까지.
-     * 1) 최근 공지 LIST_MAX개 목록에서 아직 없는 것 (최신순)
-     * 2) 목록이 기간 끝까지 닿지 않으면, 가장 오래된 공지의 '이전 글' 번호를 따라 내려감
-     * 한 번에 BACKFILL_BUDGET_MS 동안만 하고, 어디까지 했는지 기억했다가 다음 확인 때 이어서 함.
+     * 과거 공지 채우기 (알림 없이), 목록을 500개씩 쪽 단위로 내려가며.
+     *  - 분류 검색 범위 안의 공지: 본문을 받아 판단 (AI 사용)
+     *  - 그보다 오래됐지만 전체 공지 범위 안: 목록 정보만 (AI·본문 없음)
+     * 가장 먼 범위에 닿으면 멈추고, 어디까지 했는지 기억했다가 다음 확인 때 이어서 함.
      */
     private fun backfill(ctx: Context) {
         val start = System.currentTimeMillis()
-        val cutoff = start - Store.maxRangeDays(ctx) * 86_400_000L
+        val day = 86_400_000L
+        val aiCut = start - Store.maxCategoryRangeDays(ctx) * day        // 이보다 새 공지만 AI 판단
+        val cutoff = start - Store.maxRangeDays(ctx) * day               // 여기까지 받음
         val reached = Store.getLong(ctx, "backfillReached")
-        if (reached in 1..cutoff) return                  // 이미 기간 끝까지 받음
+        if (reached in 1..cutoff) return
         val deadline = start + BACKFILL_BUDGET_MS
         val known = Store.knownIds(ctx)
         val done = mutableListOf<JSONObject>()
         val tried = mutableListOf<Long>()
-        var count = 0
+        var judged = 0; var listed = 0
         fun flush() {
             if (tried.isEmpty()) return
             Store.addNotices(ctx, done); Store.addKnown(ctx, tried)
             known.addAll(tried); done.clear(); tried.clear()
         }
-
-        // 1) 목록
-        val rows = Portal.listRecent(ctx, LIST_MAX)
-        val listOldest = rows.map { Store.dateMs(it.str("regDt")) }.filter { it > 0 }.minOrNull()
-        val cand = rows.filter {
-            val id = it.optLong("pstNo")
-            val t = Store.dateMs(it.str("regDt"))
-            id != 0L && it.str("delYn") != "Y" && id !in known && (t == 0L || t >= cutoff)
-        }.sortedByDescending { it.optLong("pstNo") }
-        for (r in cand) {
-            if (System.currentTimeMillis() > deadline || count >= BACKFILL_MAX) break
-            val id = r.optLong("pstNo")
-            tried.add(id); count++
-            buildNotice(ctx, id, r, past = true)?.let { done.add(it) }
-            if (tried.size >= 20) flush()
-        }
-        flush()
-        val listCount = count
-        if (count >= cand.size && listOldest != null && listOldest <= cutoff) {
-            Store.setLong(ctx, "backfillReached", listOldest)   // 목록만으로 기간 끝까지 닿음
-        } else if (count >= cand.size && System.currentTimeMillis() < deadline) {
-            // 2) '이전 글'을 따라 더 과거로
-            var cur = Store.getLong(ctx, "backfillCursor").takeIf { it > 0 }
-                ?: rows.map { it.optLong("pstNo") }.filter { it > 0 }.minOrNull()
-                ?: known.minOrNull() ?: return
-            var d = Portal.detail(ctx, cur)
-            var steps = 0
-            while (d != null && System.currentTimeMillis() < deadline && count < BACKFILL_MAX) {
-                steps++
-                // 글 번호는 시간순으로 커지므로, 이 글보다 작은 번호가 '이전 글'
-                val older = listOf(d.optLong("nextPstNo"), d.optLong("prevPstNo")).filter { it in 1 until cur }.maxOrNull()
-                if (older == null) { Store.setLong(ctx, "backfillReached", 1L); break }   // 게시판 끝
-                val od = try { Portal.detail(ctx, older) } catch (e: SessionExpired) { throw e } catch (e: Exception) { null }
-                cur = older
-                val t = Store.dateMs(od?.str("regDt"))
-                if (t in 1 until cutoff) { Store.setLong(ctx, "backfillReached", t); break }   // 기간 끝
-                if (od != null && older !in known) {
-                    tried.add(older); count++
-                    buildNotice(ctx, older, JSONObject(), past = true, pre = od)?.let { done.add(it) }
-                    if (tried.size >= 20) flush()
+        var page = Store.getLong(ctx, "backfillPage").toInt().coerceAtLeast(1)
+        var stop = false
+        while (!stop && System.currentTimeMillis() < deadline) {
+            val rows = Portal.listPaged(ctx, page, PAGE_SIZE).sortedByDescending { it.optLong("pstNo") }
+            if (rows.isEmpty()) { Store.setLong(ctx, "backfillReached", 1L); break }   // 게시판 끝
+            var pageDone = true
+            for (r in rows) {
+                val id = r.optLong("pstNo")
+                val t = Store.dateMs(r.str("regDt"))
+                if (t in 1 until cutoff) { Store.setLong(ctx, "backfillReached", t); stop = true; break }
+                if (id == 0L || r.str("delYn") == "Y" || id in known) continue
+                if (System.currentTimeMillis() > deadline) { pageDone = false; stop = true; break }
+                if (t == 0L || t >= aiCut) {
+                    if (judged >= BACKFILL_AI_MAX) { pageDone = false; stop = true; break }
+                    buildNotice(ctx, id, r, past = true)?.let { done.add(it) }; judged++
+                } else {
+                    done.add(lightNotice(r)); listed++
                 }
-                d = od ?: break
+                tried.add(id)
+                if (tried.size >= 50) flush()
             }
             flush()
-            Store.setLong(ctx, "backfillCursor", cur)
-            Store.diag(ctx, "backfill(chain): cursor=$cur steps=$steps")
+            if (pageDone && !stop) page++
         }
-        if (count > 0 || listCount > 0) Store.diag(ctx, "backfill: rangeDays=${Store.maxRangeDays(ctx)} listRows=${rows.size} " +
-            "listOldest=${listOldest?.let { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(it)) } ?: "-"} " +
-            "processed=$count in ${(System.currentTimeMillis() - start) / 1000}s")
+        flush()
+        Store.setLong(ctx, "backfillPage", page.toLong())
+        if (judged + listed > 0) Store.diag(ctx, "backfill: page=$page judged=$judged listOnly=$listed " +
+            "aiRange=${Store.maxCategoryRangeDays(ctx)}d allRange=${Store.rangeDays(ctx, "all")}d in ${(System.currentTimeMillis() - start) / 1000}s")
     }
 }
