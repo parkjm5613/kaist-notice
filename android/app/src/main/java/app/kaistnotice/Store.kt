@@ -82,6 +82,10 @@ object Store {
     fun setLong(ctx: Context, key: String, value: Long) = prefs(ctx).edit().putLong("lg_$key", value).apply()
     fun getLong(ctx: Context, key: String): Long = prefs(ctx).getLong("lg_$key", 0L)
 
+    /** 화면 테마: system | light | dark */
+    fun themeMode(ctx: Context): String = prefs(ctx).getString("theme", "system") ?: "system"
+    fun setThemeMode(ctx: Context, mode: String) = prefs(ctx).edit().putString("theme", mode).apply()
+
     fun intervalMin(ctx: Context): Int = prefs(ctx).getInt("interval", 15).coerceAtLeast(15)
     fun setIntervalMin(ctx: Context, v: Int) = prefs(ctx).edit().putInt("interval", v.coerceIn(15, 180)).apply()
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KAIST 공지 알리미</title>
-<meta name="claude:search" content="안드로이드 앱 'KAIST 공지 알리미'의 화면입니다. 포털 공지 중 교내 근로와 유급 조교·튜터·멘토 모집만 골라 둥근 카드 목록으로 보여 주고, 누르면 공지 본문과 판단 근거를 보여 줍니다. 무채색 바탕에 떠 있는 하단 탭으로 알림 대상, 전체 공지, 설정을 오갑니다. 브라우저에서는 샘플 데이터로 미리보기됩니다.">
+<meta name="claude:search" content="안드로이드 앱 'KAIST 공지 알리미'의 화면입니다. 포털 공지 중 교내 근로와 유급 조교·튜터·멘토 모집만 골라 둥근 카드 목록으로 보여 주고, 누르면 공지 본문과 판단 근거를 보여 줍니다. 무채색 바탕에 떠 있는 하단 탭으로 알림 대상, 전체 공지, 설정을 오가며, 화면 전환마다 부드러운 움직임이 있고 라이트·다크 테마를 고를 수 있습니다. 브라우저에서는 샘플 데이터로 미리보기됩니다.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* VOICE 차분한 생활 앱 · IDEA 잘 정리된 메모장 · PICTURE 카드 목록 자체
@@ -29,6 +29,11 @@ html, body { margin: 0; background: var(--bg); color: var(--ink); overflow-x: cl
   letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; word-break: keep-all; overflow-wrap: break-word; }
 button, select { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+/* 테마 전환: 원형으로 번지는 효과(View Transitions), 미지원 시 색만 부드럽게 */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html.theming, html.theming * { transition: background-color .35s ease, color .35s ease, border-color .35s ease, box-shadow .35s ease !important; }
+/* 움직이는 선택 표시(탭바·세그먼트) */
+.pill { position: absolute; left: 0; z-index: 0; pointer-events: none; transition: transform .44s cubic-bezier(.34,1.25,.64,1), width .44s cubic-bezier(.34,1.25,.64,1); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -41,7 +46,8 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
   .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
   .status i.ok { background: var(--ok); } .status i.warn { background: var(--warn); } .status i.bad { background: var(--bad); }
   .ibtn { width: 44px; height: 44px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); display: grid; place-items: center; color: var(--ink); flex: none; }
-  .ibtn:active { transform: scale(.96); }
+  .ibtn { transition: transform .18s ease; }
+  .ibtn:active { transform: scale(.92); }
   .ibtn.spin svg { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
@@ -70,12 +76,16 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 
 <style>
   main { padding: 6px 16px 120px; }
-  .seg { display: flex; gap: 4px; padding: 4px; margin: 14px 0 4px; background: var(--soft); border-radius: 14px; }
-  .seg button { flex: 1; padding: 9px 4px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--sub); white-space: nowrap; }
-  .seg button.on { background: var(--seg-on); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .seg { position: relative; display: flex; gap: 4px; padding: 4px; margin: 14px 0 4px; background: var(--soft); border-radius: 14px; }
+  .seg .pill { top: 4px; bottom: 4px; border-radius: 10px; background: var(--seg-on); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .seg button { position: relative; z-index: 1; flex: 1; padding: 9px 4px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--sub); white-space: nowrap; transition: color .25s ease; }
+  .seg button.on { color: var(--ink); }
+  .seg.mini { margin: 0; width: 190px; flex: none; }
+  .seg.mini button { padding: 7px 2px; font-size: 13px; }
   .seg button em { font-style: normal; color: var(--faint); font-weight: 500; margin-left: 3px; }
   .card { display: block; width: 100%; text-align: left; background: var(--card); border-radius: 20px; padding: 16px 18px; margin-top: 10px; box-shadow: var(--shadow); }
-  .card:active { transform: scale(.99); }
+  .card { transition: transform .18s ease; }
+  .card:active { transform: scale(.985); }
   .cat { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--sub); }
   .cat::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
   .cat.work::before { background: var(--work); } .cat.teach::before { background: var(--teach); }
@@ -96,20 +106,28 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 <style>
   nav { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 6; background: var(--card); border-radius: 22px;
     box-shadow: 0 8px 30px rgba(0,0,0,.10), 0 0 0 1px var(--line); display: flex; padding: 6px; max-width: 520px; margin: 0 auto; }
+  nav .pill { top: 6px; bottom: 6px; border-radius: 16px; background: var(--soft); }
   nav button { flex: 1; padding: 8px 0 6px; border-radius: 16px; font-size: 11.5px; font-weight: 600; color: var(--faint);
-    display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; }
-  nav button.on { color: var(--ink); background: var(--soft); }
+    display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; z-index: 1; transition: color .25s ease; }
+  nav button svg { transition: transform .3s cubic-bezier(.34,1.4,.64,1); }
+  nav button.on { color: var(--ink); }
+  nav button.on svg { transform: translateY(-1px) scale(1.06); }
   nav .badge { position: absolute; top: 4px; left: calc(50% + 8px); min-width: 17px; padding: 0 5px; border-radius: 6px; background: var(--work); color: #fff; font-size: 10.5px; line-height: 17px; font-weight: 700; }
 </style>
 <nav>
+  <span class="pill"></span>
   <button data-tab="match" class="on"><svg class="i" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>알림 대상<span id="unread"></span></button>
   <button data-tab="all"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3.5"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>전체 공지</button>
   <button data-tab="settings"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>설정</button>
 </nav>
 
 <style>
-  #detail { position: fixed; inset: 0; z-index: 10; background: var(--bg); overflow-y: auto; transform: translateX(100%); transition: transform .24s cubic-bezier(.2,.8,.2,1); }
-  #detail.open { transform: none; }
+  #detail { position: fixed; inset: 0; z-index: 10; background: var(--bg); overflow-y: auto; transform: translateX(100%);
+    transition: transform .36s cubic-bezier(.2,.8,.2,1), box-shadow .36s; }
+  #detail.open { transform: none; box-shadow: -16px 0 40px rgba(0,0,0,.10); }
+  /* 상세가 열릴 때 뒤쪽 목록이 살짝 밀리며 흐려짐 */
+  .top, #banners, main { transition: transform .36s cubic-bezier(.2,.8,.2,1), opacity .36s ease; }
+  body.detail-open .top, body.detail-open #banners, body.detail-open main { transform: translateX(-28px) scale(.985); opacity: .35; }
   .dtop { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; padding: 12px 16px; background: var(--bg); }
   .dwrap { padding: 4px 16px 112px; }
   .dtitle { font-size: 22px; font-weight: 750; line-height: 1.38; margin: 10px 2px 14px; letter-spacing: -0.025em; text-wrap: balance; }
@@ -151,9 +169,9 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
     background-image: linear-gradient(45deg, transparent 50%, var(--sub) 50%), linear-gradient(135deg, var(--sub) 50%, transparent 50%);
     background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
   pre.diag { white-space: pre-wrap; font-size: 11.5px; background: var(--card); border-radius: 16px; padding: 14px; max-height: 300px; overflow: auto; color: var(--sub); margin-top: 10px; }
-  .toast { position: fixed; left: 50%; bottom: 100px; transform: translate(-50%, 8px); background: var(--btn); color: var(--btn-ink); padding: 11px 16px;
-    border-radius: 14px; font-size: 14px; font-weight: 550; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 20; white-space: nowrap; }
-  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast { position: fixed; left: 50%; bottom: 100px; transform: translate(-50%, 14px) scale(.94); background: var(--btn); color: var(--btn-ink); padding: 11px 16px;
+    border-radius: 14px; font-size: 14px; font-weight: 550; opacity: 0; transition: opacity .2s ease, transform .42s cubic-bezier(.34,1.4,.64,1); pointer-events: none; z-index: 20; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
 </style>
 <div class="toast" id="toast"></div>
 
@@ -163,6 +181,10 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
   const A = window.Android || null;          // 앱 안이면 네이티브 브리지
   const DEMO = !A;
   const PORTAL = 'https://portal.kaist.ac.kr';
+  const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const EASE = 'cubic-bezier(.2,.8,.2,1)';
+  const TABS = ['match', 'all', 'settings'];
+  const FILTERS = ['all', 'work', 'teach'];
   const state = { tab: 'match', filter: 'all', notices: [], status: {}, current: null, polling: null, update: null };
   const ICON = {
     chev: '<svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
@@ -182,8 +204,9 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
       { id: 9002, category: 'none', notify: false, read: true, title: '신입생 멘토링 프로그램 멘티 모집', dept: '학생상담센터', board: '행사공지', date: '2026.12.08 09:00:00', reason: '멘티(교육을 받는 쪽) 모집이라 제외', by: 'ai', paid: null, attachments: 0, html: '<p>신입생 멘티를 모집합니다.</p>' },
       { id: 9001, category: 'none', notify: false, read: true, title: '학술정보관 동계 운영시간 변경 안내', dept: '학술정보팀', board: '일반공지', date: '2026.12.07 14:22:00', reason: '키워드 사전필터 불통과', by: 'filter', paid: null, attachments: 0, html: '<p>동계 운영시간이 변경됩니다.</p>' }
     ],
-    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, interval: 15, versionCode: 0, versionName: '미리보기', portalId: 'sample' }
+    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, interval: 15, versionCode: 0, versionName: '미리보기', portalId: 'sample', theme: 'system' }
   };
+
 
   // ---------- 브리지 래퍼 ----------
   const api = {
@@ -207,6 +230,67 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
     return '<span class="cat">일반</span>';
   }
 
+  // ---------- 움직임 ----------
+  // 요소들이 아래에서 살짝 떠오르며 순서대로 나타남
+  function enter(els, { dx = 0, dy = 10, base = 0, step = 36, max = 10 } = {}) {
+    if (RM) return;
+    [...els].forEach((el, i) => el.animate(
+      [{ opacity: 0, transform: `translate(${dx}px, ${dy}px)` }, { opacity: 1, transform: 'none' }],
+      { duration: 420, delay: base + Math.min(i, max) * step, easing: EASE, fill: 'backwards' }));
+  }
+  // 바뀌기 직전 짧게 사라짐
+  function leave(el, dx) {
+    if (RM) return Promise.resolve();
+    return el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${dx}px)` }],
+      { duration: 120, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).finished.catch(() => {});
+  }
+  // 탭바·세그먼트의 선택 표시를 선택된 버튼 위치로
+  function placePill(box, animate) {
+    const on = box && box.querySelector('button.on'), pill = box && box.querySelector('.pill');
+    if (!on || !pill) return;
+    if (!animate) pill.style.transition = 'none';
+    pill.style.width = on.offsetWidth + 'px';
+    pill.style.transform = `translateX(${on.offsetLeft}px)`;
+    if (!animate) { void pill.offsetWidth; pill.style.transition = ''; }
+  }
+  const placeAll = () => document.querySelectorAll('nav, .seg').forEach(b => placePill(b, false));
+  const mainItems = () => $('#main').querySelectorAll(':scope > *:not(#list), #list > *');
+
+  // ---------- 테마 ----------
+  function themeMode() {
+    if (A) return state.status.theme || 'system';
+    try { return localStorage.getItem('kn-theme') || 'system'; } catch (e) { return 'system'; }
+  }
+  function paintTheme() {
+    const root = document.documentElement, mode = themeMode();
+    if (A) root.dataset.theme = state.status.dark ? 'dark' : 'light';   // 앱: 네이티브가 정한 값
+    else if (mode === 'system') delete root.dataset.theme;               // 브라우저: 기기 설정 따름
+    else root.dataset.theme = mode;
+  }
+  function setTheme(mode, x, y) {
+    if (mode === themeMode()) return;
+    const box = $('#themeSeg');
+    const apply = () => {
+      if (A) { A.setTheme(mode); state.status = api.status(); }
+      else { try { localStorage.setItem('kn-theme', mode); } catch (e) {} }
+      paintTheme();
+      if (box) { box.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode)); placePill(box, !document.startViewTransition); }
+    };
+    if (RM || !document.startViewTransition) {
+      const root = document.documentElement;
+      root.classList.add('theming'); apply();
+      setTimeout(() => root.classList.remove('theming'), 400);
+      return;
+    }
+    // 누른 자리에서 새 테마가 원형으로 번짐
+    const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    document.startViewTransition(apply).ready.then(() => {
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+        { duration: 560, easing: EASE, pseudoElement: '::view-transition-new(root)' });
+    }).catch(() => {});
+  }
+
   // 공지 본문 정리: 스크립트·이벤트 제거, 상대경로 → 포털 주소
   function sanitize(html) {
     const doc = new DOMParser().parseFromString('<div>' + (html || '') + '</div>', 'text/html');
@@ -225,13 +309,15 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
   }
 
   // ---------- 렌더링 ----------
-  function render() {
+  function render(anim) {
     state.notices = api.notices();
     state.status = api.status();
+    paintTheme();
     renderTop(); renderBanners();
     const unread = state.notices.filter(n => n.notify && !n.read).length;
     $('#unread').innerHTML = unread ? '<span class="badge">' + unread + '</span>' : '';
     if (state.tab === 'settings') renderSettings(); else renderList();
+    if (anim) enter(mainItems(), anim);
   }
 
   function renderTop() {
@@ -257,42 +343,70 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
     else if (s.state === 'loginFailed') b.push(banner('bad', '자동 로그인에 실패했어요.', 'openLoginTest', '과정 보기'));
     if (s.configured && !s.batteryExempt) b.push(banner('warn', '배터리 최적화 예외를 켜면 밤에도 제때 확인해요.', 'requestBatteryExemption', '켜기'));
     if (state.update) b.push(banner('good', '새 버전 ' + esc(state.update.versionName) + '이 나왔어요.', 'update', '설치'));
-    $('#banners').innerHTML = b.join('');
+    const html = b.join('');
+    if ($('#banners').innerHTML !== html) $('#banners').innerHTML = html;
   }
 
-  function renderList() {
+  function filtered() {
     let list = state.notices.slice().sort((a, b) => b.id - a.id);
-    let html = '';
     if (state.tab === 'match') {
       list = list.filter(n => n.notify);
-      const count = c => list.filter(n => c === 'all' || n.category === c).length;
-      html += '<div class="seg">' + [['all', '전체'], ['work', '교내 근로'], ['teach', '교육 활동']].map(([k, label]) =>
-        '<button class="' + (state.filter === k ? 'on' : '') + '" data-filter="' + k + '">' + label + '<em>' + count(k) + '</em></button>').join('') + '</div>';
       if (state.filter !== 'all') list = list.filter(n => n.category === state.filter);
     }
-    if (!list.length) {
-      html += state.tab === 'match'
-        ? '<div class="empty">' + ICON.bell + '<div>아직 알림 대상 공지가 없어요.<br>새 공지가 올라오면 바로 알려 드릴게요.</div></div>'
-        : '<div class="empty">' + ICON.doc + '<div>아직 가져온 공지가 없어요.</div></div>';
+    return list;
+  }
+  function cardHtml(n) {
+    const facts = [];
+    if (n.notify && n.pay) facts.push('<span class="fact">' + esc(n.pay) + '</span>');
+    if (n.notify && n.deadline) facts.push('<span class="fact dim">마감 ' + esc(n.deadline) + '</span>');
+    return '<button class="card' + (n.read ? ' read' : '') + '" data-id="' + esc(n.id) + '">' +
+      '<div class="crow">' + catHtml(n) + '<span class="when">' + esc(shortDate(n.date)) + '</span>' + (n.notify && !n.read ? '<span class="new" aria-label="새 공지"></span>' : '') + '</div>' +
+      '<div class="ctitle">' + esc(n.title) + '</div>' +
+      '<div class="dept">' + esc(n.dept || n.board) + '</div>' +
+      (facts.length ? '<div class="facts">' + facts.join('') + '</div>' : '') +
+      '</button>';
+  }
+  function listHtml() {
+    const list = filtered();
+    if (list.length) return list.map(cardHtml).join('');
+    return state.tab === 'match'
+      ? '<div class="empty">' + ICON.bell + '<div>아직 알림 대상 공지가 없어요.<br>새 공지가 올라오면 바로 알려 드릴게요.</div></div>'
+      : '<div class="empty">' + ICON.doc + '<div>아직 가져온 공지가 없어요.</div></div>';
+  }
+  function renderList() {
+    let html = '';
+    if (state.tab === 'match') {
+      const all = state.notices.filter(n => n.notify);
+      const count = c => all.filter(n => c === 'all' || n.category === c).length;
+      html += '<div class="seg"><span class="pill"></span>' + [['all', '전체'], ['work', '교내 근로'], ['teach', '교육 활동']].map(([k, label]) =>
+        '<button class="' + (state.filter === k ? 'on' : '') + '" data-filter="' + k + '">' + label + '<em>' + count(k) + '</em></button>').join('') + '</div>';
     }
-    html += list.map(n => {
-      const facts = [];
-      if (n.notify && n.pay) facts.push('<span class="fact">' + esc(n.pay) + '</span>');
-      if (n.notify && n.deadline) facts.push('<span class="fact dim">마감 ' + esc(n.deadline) + '</span>');
-      return '<button class="card' + (n.read ? ' read' : '') + '" data-id="' + esc(n.id) + '">' +
-        '<div class="crow">' + catHtml(n) + '<span class="when">' + esc(shortDate(n.date)) + '</span>' + (n.notify && !n.read ? '<span class="new" aria-label="새 공지"></span>' : '') + '</div>' +
-        '<div class="ctitle">' + esc(n.title) + '</div>' +
-        '<div class="dept">' + esc(n.dept || n.board) + '</div>' +
-        (facts.length ? '<div class="facts">' + facts.join('') + '</div>' : '') +
-        '</button>';
-    }).join('');
-    $('#main').innerHTML = html;
+    $('#main').innerHTML = html + '<div id="list">' + listHtml() + '</div>';
+    placePill($('#main .seg'), false);
+  }
+
+  function setFilter(f) {
+    if (f === state.filter) return;
+    const dir = Math.sign(FILTERS.indexOf(f) - FILTERS.indexOf(state.filter));
+    state.filter = f;
+    const seg = $('#main .seg');
+    seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.filter === f));
+    placePill(seg, true);
+    const list = $('#list');
+    leave(list, -dir * 10).then(() => {
+      list.getAnimations().forEach(a => a.cancel());
+      list.innerHTML = listHtml();
+      enter(list.children, { dx: dir * 14, dy: 4, step: 30 });
+    });
   }
 
   const row = (k, v, sub) => '<div class="row"><span class="k">' + k + (sub ? '<span class="s">' + sub + '</span>' : '') + '</span>' + v + '</div>';
   const done = t => '<span class="done">' + t + '</span>';
   const todo = (act, t) => '<button class="sbtn" data-act="' + act + '">' + t + '</button>';
   const tool = (act, k, sub) => '<button class="row" data-act="' + act + '"><span class="k">' + k + (sub ? '<span class="s">' + sub + '</span>' : '') + '</span>' + ICON.chev + '</button>';
+  const themeSeg = () => '<div class="seg mini" id="themeSeg"><span class="pill"></span>' +
+    [['system', '자동'], ['light', '라이트'], ['dark', '다크']].map(([m, l]) =>
+      '<button data-mode="' + m + '" class="' + (themeMode() === m ? 'on' : '') + '">' + l + '</button>').join('') + '</div>';
 
   function renderSettings() {
     const s = state.status;
@@ -304,6 +418,9 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
       row('다음 확인', '<span class="v">' + esc(s.nextAlarm || '-') + '</span>') +
       row('마지막 자동 로그인', '<span class="v">' + esc(s.lastLogin || '-') + '</span>') +
       (s.lastError ? row('최근 오류', '<span class="v">' + esc(s.lastError) + '</span>') : '') +
+      '</div>';
+    html += '<div class="sect">화면</div><div class="group">' +
+      row('테마', themeSeg(), '자동은 폰 설정을 따라요') +
       '</div>';
     html += '<div class="sect">시작하려면</div><div class="group">' +
       row('계정', s.configured ? done('완료') : todo('openSetup', '설정'), s.configured ? esc(s.portalId) + ' · 이 폰에만 암호화 저장' : '포털 아이디·비밀번호, 2차 인증 메일') +
@@ -325,6 +442,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
       tool('openSetup', '계정 다시 입력') +
       '</div>';
     $('#main').innerHTML = html;
+    placePill($('#themeSeg'), false);
     const sel = $('#interval');
     if (sel) sel.onchange = () => { if (DEMO) { toast('앱에서만 동작해요'); return; } A.setInterval(parseInt(sel.value, 10)); toast(sel.value + '분마다 확인할게요'); };
   }
@@ -352,24 +470,44 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
       (n.category !== 'none' || n.by === 'ai' ? '<div class="panel"><div class="ptitle">' + (n.by === 'ai' ? 'Claude 판단' : '키워드 판단') + '</div><div class="kv">' + kv.join('') + '</div></div>' : '') +
       '<div class="panel"><div class="kv">' + meta.join('') + '</div></div>' +
       '<div class="panel content" id="dcontent">' + (n.html ? sanitize(n.html) : '<p style="color:var(--faint)">본문이 없어요.</p>') + '</div>';
-    const d = $('#detail'); d.classList.add('open'); d.setAttribute('aria-hidden', 'false'); d.scrollTop = 0;
+    const d = $('#detail'); d.scrollTop = 0;
+    d.classList.add('open'); d.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('detail-open');
+    enter($('#dbody').children, { base: 110, step: 45, dy: 12 });
+    if (!RM) $('#openPortal').animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 460, delay: 240, easing: 'cubic-bezier(.34,1.3,.64,1)', fill: 'backwards' });
     $('#dcontent').addEventListener('click', e => {
       const a = e.target.closest('a'); if (!a) return;
       e.preventDefault(); const href = a.getAttribute('href'); if (href && /^https?:/i.test(href)) api.open(href);
     });
   }
-  function closeNotice() { const d = $('#detail'); d.classList.remove('open'); d.setAttribute('aria-hidden', 'true'); state.current = null; render(); }
+  function closeNotice() {
+    const d = $('#detail'); d.classList.remove('open'); d.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('detail-open');
+    state.current = null;
+    render();
+  }
 
   // 네이티브에서 호출
   window.openNotice = id => openNotice(id);
   window.onBack = () => { if (state.current) { closeNotice(); return true; } if (state.tab !== 'match') { switchTab('match'); return true; } return false; };
   window.onAppResume = () => { if (!state.current) render(); };
+  window.onThemeChanged = () => { state.status = api.status(); paintTheme(); };
 
-  // ---------- 이벤트 ----------
+  // ---------- 탭 이동 ----------
   function switchTab(t) {
+    if (t === state.tab) return;
+    const dir = Math.sign(TABS.indexOf(t) - TABS.indexOf(state.tab)) || 1;
     state.tab = t;
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-    render(); window.scrollTo(0, 0);
+    placePill($('nav'), true);
+    const main = $('#main');
+    leave(main, -dir * 12).then(() => {
+      main.getAnimations().forEach(a => a.cancel());
+      window.scrollTo(0, 0);
+      render({ dx: dir * 16, step: 32 });
+      if (!RM) $('#htitle').animate([{ opacity: 0, transform: `translateX(${dir * 10}px)` }, { opacity: 1, transform: 'none' }], { duration: 320, easing: EASE });
+    });
   }
   document.querySelectorAll('nav button').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
   $('#back').onclick = closeNotice;
@@ -386,7 +524,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
     state.polling = setInterval(() => {
       n++; const s = api.status();
       if ((s.lastAttempt !== before && s.running !== '1') || n > 60) {
-        clearInterval(state.polling); btn.classList.remove('spin'); render();
+        clearInterval(state.polling); btn.classList.remove('spin'); render({ dy: 6, step: 24 });
         toast(s.state === 'ok' ? (s.lastResult || '확인 완료') : s.state === 'setup' ? '계정 설정이 필요해요' : '문제가 있어요 · 설정 탭을 봐 주세요');
       }
     }, 3000);
@@ -396,14 +534,19 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
     const card = e.target.closest('.card[data-id]');
     if (card) { openNotice(card.dataset.id); return; }
     const f = e.target.closest('[data-filter]');
-    if (f) { state.filter = f.dataset.filter; renderList(); return; }
+    if (f) { setFilter(f.dataset.filter); return; }
+    const tm = e.target.closest('[data-mode]');
+    if (tm) { setTheme(tm.dataset.mode, e.clientX, e.clientY); return; }
     const act = e.target.closest('[data-act]');
     if (!act) return;
     const a = act.dataset.act;
     if (a === 'checkNow') checkNow();
     else if (a === 'update') api.open(state.update.apkUrl);
     else if (a === 'copyDiagnostics') { api.call('copyDiagnostics'); if (!DEMO) toast('복사했어요 · Claude에게 붙여 넣어 주세요'); }
-    else if (a === 'showDiag') $('#diagBox').innerHTML = '<pre class="diag">' + esc(DEMO ? '(미리보기)' : (A.getDiagnostics() || '기록 없음')) + '</pre>';
+    else if (a === 'showDiag') {
+      $('#diagBox').innerHTML = '<pre class="diag">' + esc(DEMO ? '(미리보기)' : (A.getDiagnostics() || '기록 없음')) + '</pre>';
+      enter($('#diagBox').children, { dy: 8 });
+    }
     else api.call(a);
   });
 
@@ -411,14 +554,29 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
   function checkUpdate() {
     if (DEMO || location.protocol !== 'https:') return;
     fetch('version.json', { cache: 'no-store' }).then(r => r.json()).then(v => {
-      if (v && v.versionCode > (state.status.versionCode || 0)) { state.update = v; renderBanners(); }
+      if (v && v.versionCode > (state.status.versionCode || 0)) {
+        state.update = v; renderBanners();
+        enter([...$('#banners').children].slice(-1), { dy: -8 });
+      }
     }).catch(() => {});
   }
 
+  // ---------- 시작: 제목 → 안내 → 목록 → 탭바 순서로 등장 ----------
   render();
+  placeAll();
+  if (!RM) {
+    enter(document.querySelectorAll('.top h1, .top .status, .top .ibtn'), { dy: 8, step: 50 });
+    enter($('#banners').children, { base: 90 });
+    enter(mainItems(), { base: 150, step: 40 });
+    $('nav').animate([{ opacity: 0, transform: 'translateY(28px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 560, delay: 220, easing: 'cubic-bezier(.34,1.3,.64,1)', fill: 'backwards' });
+  }
+  if (document.fonts) document.fonts.ready.then(placeAll);
+  addEventListener('resize', placeAll);
   checkUpdate();
   if (A) { const oid = A.takeOpenId(); if (oid) openNotice(oid); }
 }
 </script>
+
 </body>
 </html>

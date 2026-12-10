@@ -19,6 +19,7 @@ class LoginTestActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.sheetTransitions(this)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         val bar = TextView(this).apply {
             text = "자동 로그인 진행 중… (화면을 건드리지 마세요)"
@@ -55,6 +56,8 @@ class LoginTestActivity : Activity() {
             }
         }
     }
+
+    override fun finish() { super.finish(); Ui.sheetClosedLegacy(this) }
 
     override fun onDestroy() {
         scope.cancel()

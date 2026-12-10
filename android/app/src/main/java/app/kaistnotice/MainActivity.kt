@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -34,6 +35,7 @@ class MainActivity : Activity() {
     }
 
     private lateinit var web: WebView
+    private lateinit var root: FrameLayout
     @Volatile private var pendingOpenId: Long = 0
 
     private val remoteUi: String get() = BuildConfig.UI_URL
@@ -44,7 +46,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         web = WebView(this)
         web.setBackgroundColor(Ui.bg(this))
-        val root = FrameLayout(this).apply { addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+        root = FrameLayout(this).apply { addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
         setContentView(root)
         Ui.edgeToEdge(this, root)
         web.settings.javaScriptEnabled = true
@@ -77,6 +79,18 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         val id = intent?.getLongExtra(EXTRA_OPEN_ID, 0) ?: 0
         if (id != 0L) web.evaluateJavascript("window.openNotice && window.openNotice('$id')", null)
+    }
+
+    /** 폰 다크 모드가 바뀌거나 앱 테마를 바꿨을 때 (재시작 없이 색만 다시 칠함) */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        repaint()
+    }
+
+    private fun repaint() {
+        Ui.paintBars(this, root)
+        web.setBackgroundColor(Ui.bg(this))
+        web.evaluateJavascript("window.onThemeChanged && window.onThemeChanged()", null)
     }
 
     override fun onResume() {
@@ -137,6 +151,8 @@ class MainActivity : Activity() {
             s.put("versionCode", BuildConfig.VERSION_CODE)
             s.put("versionName", BuildConfig.VERSION_NAME)
             s.put("apkUrl", BuildConfig.APK_URL)
+            s.put("theme", Store.themeMode(ctx))
+            s.put("dark", Ui.isDark(ctx))
             return s.toString()
         }
 
@@ -147,10 +163,18 @@ class MainActivity : Activity() {
         fun setInterval(min: Int) { Store.setIntervalMin(ctx, min); Scheduler.schedule(ctx) }
 
         @JavascriptInterface
-        fun openSetup() = runOnUiThread { startActivity(Intent(ctx, SetupActivity::class.java)) }
+        fun openSetup() = runOnUiThread { startActivity(Intent(ctx, SetupActivity::class.java)); Ui.sheetOpenedLegacy(ctx) }
 
         @JavascriptInterface
-        fun openLoginTest() = runOnUiThread { startActivity(Intent(ctx, LoginTestActivity::class.java)) }
+        fun openLoginTest() = runOnUiThread { startActivity(Intent(ctx, LoginTestActivity::class.java)); Ui.sheetOpenedLegacy(ctx) }
+
+        /** 화면 테마 변경 (system | light | dark). 실제로 적용된 값(dark/light)을 돌려줌 */
+        @JavascriptInterface
+        fun setTheme(mode: String): String {
+            Ui.applyTheme(ctx, if (mode == "light" || mode == "dark") mode else "system")
+            runOnUiThread { Ui.paintBars(ctx, root); web.setBackgroundColor(Ui.bg(ctx)) }
+            return if (Ui.isDark(ctx)) "dark" else "light"
+        }
 
         @JavascriptInterface
         fun openExternal(url: String) = runOnUiThread { this@MainActivity.openExternal(url) }

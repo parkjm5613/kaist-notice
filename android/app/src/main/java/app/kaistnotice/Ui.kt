@@ -17,8 +17,27 @@ import android.widget.EditText
 
 /** 네이티브 화면 공통 스타일 (web/app.html 과 같은 색) */
 object Ui {
-    fun isDark(ctx: Context) =
-        (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    /** 앱 테마 설정(라이트/다크)이 우선, '자동'이면 폰 설정을 따름 */
+    fun isDark(ctx: Context): Boolean = when (Store.themeMode(ctx)) {
+        "dark" -> true
+        "light" -> false
+        else -> (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    /** 테마 저장. 색은 각 화면이 isDark()로 직접 칠함 (시작 화면 0.5초만 폰 설정을 따름) */
+    fun applyTheme(ctx: Context, mode: String) = Store.setThemeMode(ctx, mode)
+
+    // ---- 설정·로그인 화면이 아래에서 떠오르고 내려가며 닫히는 전환 ----
+    fun sheetTransitions(a: Activity) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            a.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, R.anim.sheet_in, R.anim.hold)
+            a.overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, R.anim.hold, R.anim.sheet_out)
+        }
+    }
+    @Suppress("DEPRECATION")
+    fun sheetOpenedLegacy(caller: Activity) { if (Build.VERSION.SDK_INT < 34) caller.overridePendingTransition(R.anim.sheet_in, R.anim.hold) }
+    @Suppress("DEPRECATION")
+    fun sheetClosedLegacy(a: Activity) { if (Build.VERSION.SDK_INT < 34) a.overridePendingTransition(R.anim.hold, R.anim.sheet_out) }
 
     fun bg(ctx: Context) = if (isDark(ctx)) 0xFF0B0B0D.toInt() else 0xFFF4F4F5.toInt()
     fun card(ctx: Context) = if (isDark(ctx)) 0xFF17171A.toInt() else 0xFFFFFFFF.toInt()
@@ -38,19 +57,10 @@ object Ui {
     /** 상태바·내비게이션바 뒤까지 배경을 깔고, 내용은 그 안쪽에 둔다 (Android 15 강제 edge-to-edge 대응) */
     @Suppress("DEPRECATION")
     fun edgeToEdge(a: Activity, root: View) {
-        val dark = isDark(a)
-        root.setBackgroundColor(bg(a))
         a.window.statusBarColor = Color.TRANSPARENT
         a.window.navigationBarColor = Color.TRANSPARENT
-        if (Build.VERSION.SDK_INT >= 30) {
-            a.window.setDecorFitsSystemWindows(false)
-            val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            a.window.insetsController?.setSystemBarsAppearance(if (dark) 0 else mask, mask)
-        } else {
-            var f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-            if (!dark) f = f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-            a.window.decorView.systemUiVisibility = f
-        }
+        if (Build.VERSION.SDK_INT >= 30) a.window.setDecorFitsSystemWindows(false)
+        paintBars(a, root)
         root.setOnApplyWindowInsetsListener { v, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
                 val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
@@ -61,6 +71,22 @@ object Ui {
             insets
         }
         root.requestApplyInsets()
+    }
+
+    /** 테마에 맞춰 배경색과 상태바 아이콘 색(밝음/어두움)을 칠함 */
+    @Suppress("DEPRECATION")
+    fun paintBars(a: Activity, root: View) {
+        val dark = isDark(a)
+        root.setBackgroundColor(bg(a))
+        a.window.decorView.setBackgroundColor(bg(a))
+        if (Build.VERSION.SDK_INT >= 30) {
+            val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            a.window.insetsController?.setSystemBarsAppearance(if (dark) 0 else mask, mask)
+        } else {
+            var f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            if (!dark) f = f or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            a.window.decorView.systemUiVisibility = f
+        }
     }
 
     /** 둥근 사각형 버튼. primary = 검정(다크 모드에선 흰색) 바탕 */

@@ -28,6 +28,7 @@ class SetupActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.sheetTransitions(this)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         val ctx = this
         fun px(v: Int) = Ui.dp(ctx, v)
@@ -150,4 +151,6 @@ class SetupActivity : Activity() {
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    override fun finish() { super.finish(); Ui.sheetClosedLegacy(this) }
 }
