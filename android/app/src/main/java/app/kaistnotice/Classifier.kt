@@ -2,8 +2,6 @@ package app.kaistnotice
 
 import android.content.Context
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 data class Judgement(
     val category: String,        // work | teach | none
@@ -14,11 +12,14 @@ data class Judgement(
     val deadline: String = "",
     val reason: String = "",
     val by: String = "rule",     // ai | rule | filter
-    val requirePaid: Boolean = true
+    val requirePaid: Boolean = true,
+    val engine: String = "",     // Claude | Gemini (AI가 판단했을 때)
+    val review: Boolean = false  // AI는 아니라는데 키워드 규칙은 맞다고 본 공지 → 알림 없이 '확인 필요'
 ) {
     /** 알림 조건: 교내 근로(무보수 명시 아님) 또는 두 번째 분류(보수 조건은 분류 설정에 따름). 학부생 불가 명시는 제외 */
     val notify: Boolean
         get() = when {
+            review -> false
             !undergradOk -> false
             category == "work" -> paid != false
             category == "teach" -> if (requirePaid) paid == true else paid != false
@@ -34,6 +35,8 @@ object Classifier {
     private val PAY = Regex("시급|일급|월급|급여|수당|활동비|인건비|사례비|사례금|장학금|강사료|보수|원\\s*지급|만\\s*원|\\d[\\d,]*\\s*원")
     private val LEARNER = Regex("멘티|수강생|참가자|참여자|교육생|수혜자")
     private val UNPAID = Regex("무보수|무급|자원\\s*봉사|보수\\s*없음")
+    // AI가 있을 때 본문을 읽혀 볼 공지 (사람을 찾거나 돈·역할 이야기가 있는 공지는 거의 다)
+    private val AI_WIDE = Regex("모집|선발|채용|구인|구함|구합니다|모십니다|찾습니다|지원|신청|참여|보조|도우미|인력|조교|튜터|멘토|강사|알바|근로|수당|활동비|장학|사례|시급|급여|봉사|스태프|요원", RegexOption.IGNORE_CASE)
 
     /** AI에 보낼 후보인지 (비용 절감용, 넓게). 사용자 키워드가 있으면 기본 역할 키워드 대신 그것을 씀 */
     fun prefilter(title: String, body: String, cat: Category = Category.DEFAULT): Boolean {
@@ -79,60 +82,44 @@ undergrad_ok: 학부생 지원 불가(대학원생만 등)가 명시되면 false
 
     const val DEFAULT_MODEL = "claude-haiku-5-5"
 
-    private fun ai(apiKey: String, model: String, cat: Category, board: String, dept: String, title: String, body: String): Judgement {
-        val req = JSONObject()
-            .put("model", model)
-            .put("max_tokens", 400)
-            .put("system", systemPrompt(cat))
-            .put("messages", org.json.JSONArray().put(JSONObject()
-                .put("role", "user")
-                .put("content", "게시판: $board\n작성부서: $dept\n제목: $title\n\n본문:\n${body.take(4000)}")))
-        val conn = URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection
-        try {
-            conn.requestMethod = "POST"
-            conn.doOutput = true
-            conn.connectTimeout = 15_000
-            conn.readTimeout = 60_000
-            conn.setRequestProperty("x-api-key", apiKey)
-            conn.setRequestProperty("anthropic-version", "2023-06-01")
-            conn.setRequestProperty("content-type", "application/json")
-            conn.outputStream.use { it.write(req.toString().toByteArray()) }
-            val code = conn.responseCode
-            val text = (if (code >= 400) conn.errorStream else conn.inputStream).bufferedReader().use { it.readText() }
-            if (code >= 400) throw RuntimeException("Claude API $code: ${text.take(150)}")
-            val content = JSONObject(text).getJSONArray("content")
-            val out = StringBuilder()
-            for (i in 0 until content.length()) out.append(content.getJSONObject(i).optString("text"))
-            val m = Regex("\\{[\\s\\S]*\\}").find(out) ?: throw RuntimeException("Claude 응답 파싱 실패")
-            val j = JSONObject(m.value)
-            return Judgement(
-                category = j.optString("category", "none"),
-                paid = if (j.isNull("paid") || !j.has("paid")) null else j.optBoolean("paid"),
-                undergradOk = j.optBoolean("undergrad_ok", true),
-                role = j.optString("role"),
-                pay = j.optString("pay"),
-                deadline = j.optString("deadline"),
-                reason = j.optString("reason"),
-                by = "ai",
-                requirePaid = cat.requirePaid
-            )
-        } finally {
-            conn.disconnect()
-        }
+    private fun ai(ctx: Context, cat: Category, board: String, dept: String, title: String, body: String): Judgement {
+        val engine = Ai.provider(ctx)?.label ?: ""
+        val text = Ai.complete(ctx, systemPrompt(cat),
+            listOf(Ai.Msg("user", "게시판: $board\n작성부서: $dept\n제목: $title\n\n본문:\n${body.take(4000)}")),
+            maxTokens = 400, json = true, claudeModel = DEFAULT_MODEL)
+        val m = Regex("\\{[\\s\\S]*\\}").find(text) ?: throw RuntimeException("AI 응답 파싱 실패")
+        val j = JSONObject(m.value)
+        return Judgement(
+            category = j.optString("category", "none"),
+            paid = if (j.isNull("paid") || !j.has("paid")) null else j.optBoolean("paid"),
+            undergradOk = j.optBoolean("undergrad_ok", true),
+            role = j.optString("role"),
+            pay = j.optString("pay"),
+            deadline = j.optString("deadline"),
+            reason = j.optString("reason"),
+            by = "ai",
+            requirePaid = cat.requirePaid,
+            engine = engine
+        )
     }
 
     fun classify(ctx: Context, board: String, dept: String, title: String, body: String): Judgement {
         val cat = Store.category(ctx)
-        if (!prefilter(title, body, cat)) return Judgement("none", null, reason = "키워드 사전필터 불통과", by = "filter")
-        val key = Secrets.get(ctx, Secrets.CLAUDE_KEY)
-        if (!key.isNullOrBlank()) {
-            try {
-                return ai(key, DEFAULT_MODEL, cat, board, dept, title, body)
-            } catch (e: Exception) {
-                Store.diag(ctx, "classify: AI failed, fallback to rules: ${e.message}")
-                return rules(title, body, cat).copy(reason = "AI 실패, 규칙 판단")
-            }
+        val hasAi = Ai.provider(ctx) != null
+        // AI가 있으면 넓게(맥락은 AI가 판단), 없으면 규칙용 좁은 필터
+        val candidate = if (hasAi) prefilter(title, body, cat) || AI_WIDE.containsMatchIn("$title\n$body") else prefilter(title, body, cat)
+        if (!candidate) return Judgement("none", null, reason = "키워드 사전필터 불통과", by = "filter")
+        if (!hasAi) return rules(title, body, cat)
+        return try {
+            val j = ai(ctx, cat, board, dept, title, body)
+            val r = rules(title, body, cat)
+            // 안전망: AI는 아니라는데 키워드 규칙은 맞다고 보면 버리지 않고 '확인 필요'로 남김 (푸시 알림은 없음)
+            if (!j.notify && r.notify) r.copy(review = true, by = "ai", engine = j.engine,
+                reason = "AI는 해당 없음으로 봤어요: ${j.reason.ifBlank { "-" }} (키워드로는 해당돼 확인 필요)")
+            else j
+        } catch (e: Exception) {
+            Store.diag(ctx, "classify: AI failed, fallback to rules: ${e.message}")
+            rules(title, body, cat).copy(reason = "AI 판단 실패, 키워드로 판단")
         }
-        return rules(title, body, cat)
     }
 }

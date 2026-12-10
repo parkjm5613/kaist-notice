@@ -3,11 +3,9 @@ package app.kaistnotice
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
- * 설정 탭의 'Claude 판단' 대화.
+ * 설정 탭의 '개인 커스텀' 대화 (Claude 또는 Gemini).
  * API 키는 네이티브에서만 쓰고 웹 화면에는 결과 텍스트만 돌려준다.
  * Claude가 <config>{…}</config>를 붙이면 두 번째 분류 설정을 바로 바꾼다.
  */
@@ -49,8 +47,7 @@ object ClaudeChat {
 
     /** history: [{role:"user"|"assistant", text}] → {ok, text, applied?} 또는 {ok:false, error} */
     fun send(ctx: Context, historyJson: String): JSONObject {
-        val key = Secrets.get(ctx, Secrets.CLAUDE_KEY)
-        if (key.isNullOrBlank()) return fail("nokey")
+        if (Ai.provider(ctx) == null) return fail("nokey")
 
         // 같은 역할이 이어지면 합치고, 첫 메시지는 user가 되도록 정리 (최근 20개)
         val hist = try { JSONArray(historyJson) } catch (e: Exception) { JSONArray() }
@@ -66,49 +63,23 @@ object ClaudeChat {
         }
         if (msgs.isEmpty() || msgs.last().first != "user") return fail("보낼 메시지가 없어요")
 
-        val arr = JSONArray()
-        msgs.forEach { (role, text) -> arr.put(JSONObject().put("role", role).put("content", text.toString())) }
         val cur = Store.category(ctx)
-        val req = JSONObject()
-            .put("model", MODEL)
-            .put("max_tokens", 800)
-            .put("system", system(cur))
-            .put("messages", arr)
-
-        val conn = URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection
-        val raw: String = try {
-            conn.requestMethod = "POST"
-            conn.doOutput = true
-            conn.connectTimeout = 15_000
-            conn.readTimeout = 90_000
-            conn.setRequestProperty("x-api-key", key)
-            conn.setRequestProperty("anthropic-version", "2023-06-01")
-            conn.setRequestProperty("content-type", "application/json")
-            conn.outputStream.use { it.write(req.toString().toByteArray()) }
-            val code = conn.responseCode
-            val body = (if (code >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.use { it.readText() } ?: ""
-            if (code >= 400) {
-                Store.diag(ctx, "chat: Claude API HTTP $code: ${body.take(150)}")
-                return fail(when (code) {
-                    401 -> "API 키가 올바르지 않아요"
-                    402, 403 -> "API 키 권한이나 결제 상태를 확인해 주세요"
-                    429 -> "요청이 많아요. 잠시 후 다시 보내 주세요"
-                    500, 529 -> "Claude가 혼잡해요. 잠시 후 다시 보내 주세요"
-                    else -> "오류 ($code)"
-                })
-            }
-            body
+        val out = try {
+            Ai.complete(ctx, system(cur), msgs.map { (role, text) -> Ai.Msg(role, text.toString()) },
+                maxTokens = 800, json = false, claudeModel = MODEL)
+        } catch (e: Ai.AiException) {
+            Store.diag(ctx, "chat: ${e.message?.take(200)}")
+            return fail(when (e.code) {
+                0 -> "인터넷 연결을 확인해 주세요"
+                400 -> if (e.message?.contains("API_KEY", true) == true) "API 키가 올바르지 않아요" else "요청이 거절됐어요"
+                401 -> "API 키가 올바르지 않아요"
+                402, 403 -> "API 키 권한이나 결제 상태를 확인해 주세요"
+                429 -> "사용 한도에 걸렸어요. 잠시 후 다시 보내 주세요"
+                500, 503, 529 -> "AI 서버가 혼잡해요. 잠시 후 다시 보내 주세요"
+                else -> "오류 (${e.code})"
+            })
         } catch (e: Exception) {
-            return fail("연결 실패: ${e.message ?: "네트워크"}")
-        } finally {
-            conn.disconnect()
-        }
-
-        val out = StringBuilder()
-        try {
-            val content = JSONObject(raw).getJSONArray("content")
-            for (i in 0 until content.length()) out.append(content.getJSONObject(i).optString("text"))
-        } catch (e: Exception) {
+            Store.diag(ctx, "chat: ${e.javaClass.simpleName}: ${e.message}")
             return fail("응답을 읽지 못했어요")
         }
 

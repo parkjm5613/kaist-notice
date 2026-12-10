@@ -161,7 +161,9 @@ class MainActivity : Activity() {
                 .forEach { s.put(it, Store.getStatus(ctx, it)) }
             s.put("configured", Secrets.portalConfigured(ctx))
             s.put("portalId", Secrets.get(ctx, Secrets.PORTAL_ID) ?: "")
-            s.put("aiEnabled", Secrets.has(ctx, Secrets.CLAUDE_KEY))
+            s.put("aiEnabled", Ai.provider(ctx) != null)
+            s.put("aiEngine", Ai.provider(ctx)?.label ?: "")
+            s.put("rejudging", Store.getStatus(ctx, "rejudging") == "1")
             s.put("loginBlocked", Store.getFlag(ctx, "loginBlocked"))
             s.put("batteryExempt", batteryExempt())
             s.put("notifAllowed", Notifier.allowed(ctx))

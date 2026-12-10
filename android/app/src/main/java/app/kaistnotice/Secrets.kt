@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * 포털 ID·비밀번호·인증 메일(주소·앱 비밀번호)·Claude API 키 저장소.
+ * 포털 ID·비밀번호·인증 메일(주소·앱 비밀번호)·AI(Claude/Gemini) API 키 저장소.
  * 값은 안드로이드 Keystore(하드웨어 보안 영역)의 AES 키로 암호화해서 앱 전용 저장소에만 둔다.
  * 키 자체는 Keystore 밖으로 꺼낼 수 없고, 앱을 지우면 함께 사라진다.
  */
@@ -22,6 +22,7 @@ object Secrets {
     const val MAIL_PASSWORD = "mail_password"
     const val MAIL_HOST = "mail_host"
     const val CLAUDE_KEY = "claude_key"
+    const val GEMINI_KEY = "gemini_key"
 
     private const val ALIAS = "kaist_notice_secrets_v1"
     private const val PREFS = "secrets"

@@ -25,6 +25,39 @@ object Checker {
         }
     }
 
+    /**
+     * AI 키를 처음 넣었을 때: 이미 받아 둔 최근 공지를 AI로 다시 판단 (푸시 알림은 보내지 않음).
+     * 확인 작업과 겹치지 않도록 같은 잠금 안에서 실행.
+     */
+    suspend fun rejudge(ctx: Context, limit: Int = 40) = mutex.withLock {
+        val app = ctx.applicationContext
+        if (Ai.provider(app) == null) return@withLock
+        Store.setStatus(app, "rejudging", "1")
+        try {
+            val recent = Store.loadNotices(app).sortedByDescending { it.optLong("id") }.take(limit)
+            Store.diag(app, "rejudge: start (${recent.size} notices, ${Ai.provider(app)?.label})")
+            val updated = mutableListOf<JSONObject>()
+            for (n in recent) {
+                val text = Portal.htmlToText(n.str("html"))
+                val j = Classifier.classify(app, n.str("board"), n.str("dept"), n.str("title"), text)
+                n.put("category", j.category)
+                    .put("paid", j.paid ?: JSONObject.NULL)
+                    .put("undergradOk", j.undergradOk)
+                    .put("role", j.role).put("pay", j.pay).put("deadline", j.deadline)
+                    .put("reason", j.reason).put("by", j.by)
+                    .put("engine", j.engine).put("review", j.review)
+                    .put("notify", j.notify)
+                updated.add(n)
+            }
+            Store.addNotices(app, updated)
+            Store.diag(app, "rejudge: done (notify=${updated.count { it.optBoolean("notify") }}, review=${updated.count { it.optBoolean("review") }})")
+        } catch (e: Exception) {
+            Store.diag(app, "rejudge: failed: ${e.javaClass.simpleName}: ${e.message}")
+        } finally {
+            Store.setStatus(app, "rejudging", "0")
+        }
+    }
+
     private suspend fun runLocked(app: Context, trigger: String): String {
         Store.setStatus(app, "lastAttempt", Store.now())
         if (!Secrets.portalConfigured(app)) {
@@ -147,6 +180,7 @@ object Checker {
                 .put("undergradOk", j.undergradOk)
                 .put("role", j.role).put("pay", j.pay).put("deadline", j.deadline)
                 .put("reason", j.reason).put("by", j.by)
+                .put("engine", j.engine).put("review", j.review)
                 .put("notify", j.notify)
                 .put("read", false)
                 .put("fetchedAt", Store.now())

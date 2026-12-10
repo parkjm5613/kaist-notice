@@ -16,6 +16,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * 계정 정보 입력 화면 (웹이 아닌 네이티브 화면).
@@ -33,6 +37,7 @@ class SetupActivity : Activity() {
     private lateinit var mailPwField: EditText
     private lateinit var hostField: EditText
     private lateinit var keyField: EditText
+    private lateinit var geminiField: EditText
     private lateinit var mailStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,23 +74,37 @@ class SetupActivity : Activity() {
             col.addView(b, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(top) })
         fun saved(name: String) = Secrets.has(ctx, name)
 
-        if (intent?.getBooleanExtra(EXTRA_KEY_ONLY, false) == true) {
-            text("Claude API 키", 26f, Ui.ink(ctx), bold = true)
-            text("공지 판단과 설정 대화에 쓰여요. 이 폰의 보안 저장소에 암호화돼 저장되고, Anthropic API 요청에만 쓰여요.",
-                13.5f, Ui.sub(ctx), top = 10)
-            label("API 키", if (saved(Secrets.CLAUDE_KEY)) "저장돼 있어요 · 바꿀 때만 입력" else "console.anthropic.com에서 만든 키")
+        fun aiFields() {
+            label("Gemini API 키", if (saved(Secrets.GEMINI_KEY)) "저장돼 있어요 · 바꿀 때만 입력" else "aistudio.google.com에서 무료로 받을 수 있어요", optional = true)
+            geminiField = Ui.field(ctx, "AIza…", password = true).also { addField(it) }
+            label("Claude API 키", if (saved(Secrets.CLAUDE_KEY)) "저장돼 있어요 · 바꿀 때만 입력" else null, optional = true)
             keyField = Ui.field(ctx, "sk-ant-…", password = true).also { addField(it) }
+            text("둘 다 있으면 Claude를 써요.", 12.5f, Ui.faint(ctx), top = 8)
+        }
+        fun saveAiKeys(): Boolean {
+            val had = Ai.provider(ctx) != null
+            val g = geminiField.text.toString().trim()
+            val c = keyField.text.toString().trim()
+            if (g.isNotEmpty()) Secrets.put(ctx, Secrets.GEMINI_KEY, g)
+            if (c.isNotEmpty()) Secrets.put(ctx, Secrets.CLAUDE_KEY, c)
+            if (!had && Ai.provider(ctx) != null) startRejudge()
+            return g.isNotEmpty() || c.isNotEmpty()
+        }
+        fun clearAiKeys() { Secrets.put(ctx, Secrets.GEMINI_KEY, null); Secrets.put(ctx, Secrets.CLAUDE_KEY, null) }
+
+        if (intent?.getBooleanExtra(EXTRA_KEY_ONLY, false) == true) {
+            text("AI 키", 26f, Ui.ink(ctx), bold = true)
+            text("공지 판단과 개인 커스텀 대화에 쓰여요. 이 폰의 보안 저장소에 암호화돼 저장돼요.", 13.5f, Ui.sub(ctx), top = 10)
+            aiFields()
             addButton(Ui.button(ctx, "저장", primary = true).apply {
                 setOnClickListener {
-                    val key = keyField.text.toString().trim()
-                    if (key.isEmpty()) return@setOnClickListener toast("키를 입력해 주세요")
-                    Secrets.put(ctx, Secrets.CLAUDE_KEY, key)
+                    if (!saveAiKeys()) return@setOnClickListener toast("키를 입력해 주세요")
                     toast("저장했어요")
                     finish()
                 }
             }, 24)
-            if (saved(Secrets.CLAUDE_KEY)) addButton(Ui.button(ctx, "키 삭제", primary = false, textColor = Ui.BAD).apply {
-                setOnClickListener { Secrets.put(ctx, Secrets.CLAUDE_KEY, null); toast("Claude API 키를 지웠어요"); finish() }
+            if (saved(Secrets.CLAUDE_KEY) || saved(Secrets.GEMINI_KEY)) addButton(Ui.button(ctx, "AI 키 모두 삭제", primary = false, textColor = Ui.BAD).apply {
+                setOnClickListener { clearAiKeys(); toast("AI 키를 지웠어요"); finish() }
             }, 10)
             val sc = ScrollView(this).apply { addView(col); isFillViewport = true }
             setContentView(sc)
@@ -118,13 +137,12 @@ class SetupActivity : Activity() {
         addButton(Ui.button(ctx, "메일 연결 확인", primary = false).apply { setOnClickListener { testMail() } }, 12)
         mailStatus = text("", 13f, Ui.sub(ctx), top = 8)
 
-        section("개인 커스텀")
-        label("Claude API 키", if (saved(Secrets.CLAUDE_KEY)) "저장돼 있어요 · 바꿀 때만 입력" else null, optional = true)
-        keyField = Ui.field(ctx, "sk-ant-…", password = true).also { addField(it) }
+        section("AI 판단")
+        aiFields()
 
         addButton(Ui.button(ctx, "저장", primary = true).apply { setOnClickListener { save() } }, 30)
-        addButton(Ui.button(ctx, "Claude API 키만 삭제", primary = false).apply {
-            setOnClickListener { Secrets.put(ctx, Secrets.CLAUDE_KEY, null); toast("Claude API 키를 지웠어요"); finish() }
+        addButton(Ui.button(ctx, "AI 키만 삭제", primary = false).apply {
+            setOnClickListener { clearAiKeys(); toast("AI 키를 지웠어요"); finish() }
         }, 10)
         addButton(Ui.button(ctx, "저장된 정보 모두 삭제", primary = false, textColor = Ui.BAD).apply {
             setOnClickListener { Secrets.clearAll(ctx); toast("모두 지웠어요"); finish() }
@@ -167,7 +185,6 @@ class SetupActivity : Activity() {
         val addr = mailField.text.toString().trim()
         val mpw = mailPwField.text.toString()
         val host = hostField.text.toString().trim()
-        val key = keyField.text.toString().trim()
         if (id.isEmpty()) return toast("아이디를 입력해 주세요")
         if (pw.isEmpty() && !Secrets.has(this, Secrets.PORTAL_PW)) return toast("비밀번호를 입력해 주세요")
         if (!addr.contains('@')) return toast("메일 주소를 입력해 주세요")
@@ -179,7 +196,10 @@ class SetupActivity : Activity() {
         Secrets.put(this, Secrets.MAIL_ADDRESS, addr)
         if (mpw.isNotEmpty()) Secrets.put(this, Secrets.MAIL_PASSWORD, mpw)
         Secrets.put(this, Secrets.MAIL_HOST, host)
-        if (key.isNotEmpty()) Secrets.put(this, Secrets.CLAUDE_KEY, key)
+        val hadAi = Ai.provider(this) != null
+        geminiField.text.toString().trim().let { if (it.isNotEmpty()) Secrets.put(this, Secrets.GEMINI_KEY, it) }
+        keyField.text.toString().trim().let { if (it.isNotEmpty()) Secrets.put(this, Secrets.CLAUDE_KEY, it) }
+        if (!hadAi && Ai.provider(this) != null) startRejudge()
         Store.setFlag(this, "loginBlocked", false)
         Store.setFlag(this, "loginFailNotified", false)
         Scheduler.runNow(this, "manual")
@@ -188,6 +208,12 @@ class SetupActivity : Activity() {
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    /** AI 키를 처음 넣으면 최근 공지를 AI로 다시 판단 (화면을 닫아도 계속) */
+    private fun startRejudge() {
+        val app = applicationContext
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { Checker.rejudge(app) }
+    }
 
     override fun finish() { super.finish(); Ui.sheetClosedLegacy(this) }
 }
