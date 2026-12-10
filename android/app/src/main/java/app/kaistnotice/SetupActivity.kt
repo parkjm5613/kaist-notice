@@ -45,6 +45,9 @@ class SetupActivity : Activity() {
     private lateinit var keyField: EditText
     private lateinit var geminiField: EditText
     private lateinit var mailStatus: TextView
+    private lateinit var aiStatus: TextView
+    private var saveBtn: android.widget.Button? = null
+    private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -143,15 +146,8 @@ class SetupActivity : Activity() {
             geminiField.addTextChangedListener(watcher)
             keyField.addTextChangedListener(watcher)
             refreshSwitch()
-        }
-        fun saveAiKeys(): Boolean {
-            val had = Ai.provider(ctx) != null
-            val g = geminiField.text.toString().trim()
-            val c = keyField.text.toString().trim()
-            if (g.isNotEmpty()) Secrets.put(ctx, Secrets.GEMINI_KEY, g)
-            if (c.isNotEmpty()) Secrets.put(ctx, Secrets.CLAUDE_KEY, c)
-            if (!had && Ai.provider(ctx) != null) startRejudge()
-            return g.isNotEmpty() || c.isNotEmpty()
+            aiStatus = text("", 13f, Ui.sub(ctx), top = 8)
+            aiStatus.visibility = View.GONE
         }
         fun clearAiKeys() { Secrets.put(ctx, Secrets.GEMINI_KEY, null); Secrets.put(ctx, Secrets.CLAUDE_KEY, null) }
 
@@ -159,11 +155,12 @@ class SetupActivity : Activity() {
             text("AI 키", 26f, Ui.ink(ctx), bold = true)
             text("공지 판단과 개인 커스텀 대화에 쓰여요. 이 폰의 보안 저장소에 암호화돼 저장돼요.", 13.5f, Ui.sub(ctx), top = 10)
             aiFields()
-            addButton(Ui.button(ctx, "저장", primary = true).apply {
+            addButton(Ui.button(ctx, "저장", primary = true).also { saveBtn = it }.apply {
                 setOnClickListener {
-                    if (!saveAiKeys()) return@setOnClickListener toast("키를 입력해 주세요")
-                    toast("저장했어요")
-                    finish()
+                    if (busy) return@setOnClickListener
+                    if (geminiField.text.isBlank() && keyField.text.isBlank()) return@setOnClickListener toast("키를 입력해 주세요")
+                    // 키를 확인하고, 쓸 수 있으면 저장 → 결과를 이 화면에 보여 준 뒤 닫음
+                    checkKeys { ok -> if (ok) aiStatus.postDelayed({ finish() }, 1400) }
                 }
             }, 24)
             if (saved(Secrets.CLAUDE_KEY) || saved(Secrets.GEMINI_KEY)) addButton(Ui.button(ctx, "AI 키 모두 삭제", primary = false, textColor = Ui.BAD).apply {
@@ -203,7 +200,7 @@ class SetupActivity : Activity() {
         section("AI 판단")
         aiFields()
 
-        addButton(Ui.button(ctx, "저장", primary = true).apply { setOnClickListener { save() } }, 30)
+        addButton(Ui.button(ctx, "저장", primary = true).also { saveBtn = it }.apply { setOnClickListener { if (!busy) save() } }, 30)
         addButton(Ui.button(ctx, "AI 키만 삭제", primary = false).apply {
             setOnClickListener { clearAiKeys(); toast("AI 키를 지웠어요"); finish() }
         }, 10)
@@ -254,20 +251,70 @@ class SetupActivity : Activity() {
         if (mpw.isEmpty() && !Secrets.has(this, Secrets.MAIL_PASSWORD)) return toast("메일 앱 비밀번호를 입력해 주세요")
         if (host.isEmpty() && MailOtpReader.hostFor(addr) == null) return toast("이 메일은 IMAP 서버를 직접 입력해야 해요")
 
+        // 새로 넣은 AI 키가 있으면 먼저 확인 (틀린 키면 저장하지 않고 여기서 알려 줌)
+        if (geminiField.text.isNotBlank() || keyField.text.isNotBlank()) {
+            checkKeys { ok -> if (ok) aiStatus.postDelayed({ saveAccount(id, pw, addr, mpw, host) }, 1200) }
+            return
+        }
+        saveAccount(id, pw, addr, mpw, host)
+    }
+
+    private fun saveAccount(id: String, pw: String, addr: String, mpw: String, host: String) {
         Secrets.put(this, Secrets.PORTAL_ID, id)
         if (pw.isNotEmpty()) Secrets.put(this, Secrets.PORTAL_PW, pw)
         Secrets.put(this, Secrets.MAIL_ADDRESS, addr)
         if (mpw.isNotEmpty()) Secrets.put(this, Secrets.MAIL_PASSWORD, mpw)
         Secrets.put(this, Secrets.MAIL_HOST, host)
-        val hadAi = Ai.provider(this) != null
-        geminiField.text.toString().trim().let { if (it.isNotEmpty()) Secrets.put(this, Secrets.GEMINI_KEY, it) }
-        keyField.text.toString().trim().let { if (it.isNotEmpty()) Secrets.put(this, Secrets.CLAUDE_KEY, it) }
-        if (!hadAi && Ai.provider(this) != null) startRejudge()
         Store.setFlag(this, "loginBlocked", false)
         Store.setFlag(this, "loginFailNotified", false)
+        // 메인 화면이 이 확인이 끝날 때까지 지켜보고 결과를 보여 줌
+        Store.setStatus(this, "setupSavedAt", Store.now())
+        Store.setFlag(this, "watchCheck", true)
         Scheduler.runNow(this, "manual")
-        toast("저장했어요 · 확인을 시작할게요")
         finish()
+    }
+
+    /**
+     * 입력한 AI 키를 확인하고, 쓸 수 있는 키만 저장. 결과는 키 입력칸 아래에 보여 줌.
+     * 키를 바꾸면 예전 키의 사용 한도 기록은 지움 (새 키는 한도가 따로).
+     * done(true): 틀린 키 없이 끝남
+     */
+    private fun checkKeys(done: (Boolean) -> Unit) {
+        val g = geminiField.text.toString().trim()
+        val c = keyField.text.toString().trim()
+        if (g.isEmpty() && c.isEmpty()) return done(true)
+        busy = true
+        saveBtn?.isEnabled = false
+        aiStatus.visibility = View.VISIBLE
+        aiStatus.setTextColor(Ui.sub(this))
+        aiStatus.text = "AI 키를 확인하는 중…"
+        val app = applicationContext
+        Thread {
+            val hadAi = Ai.provider(app) != null
+            val lines = mutableListOf<String>()
+            var bad = false; var limited = false
+            for ((p, key, name) in listOf(Triple(Ai.Provider.GEMINI, g, Secrets.GEMINI_KEY), Triple(Ai.Provider.CLAUDE, c, Secrets.CLAUDE_KEY))) {
+                if (key.isEmpty()) continue
+                val (code, msg) = Ai.verify(app, p, key)
+                lines.add("${p.label}: $msg")
+                if (code == 2) { bad = true; continue }
+                Secrets.put(app, name, key)
+                if (code == 0) Ai.clearBlock(app, p) else limited = true
+            }
+            val ready = Ai.ready(app)
+            if (!bad) {
+                if (!hadAi && Ai.provider(app) != null) startRejudge()
+                else if (ready) Scheduler.runNow(app, "ai key")     // 미뤄 둔 공지 판단을 바로 이어서
+            }
+            runOnUiThread {
+                busy = false
+                saveBtn?.isEnabled = true
+                aiStatus.setTextColor(if (bad) Ui.BAD else if (limited) Ui.sub(this) else Ui.OK)
+                aiStatus.text = lines.joinToString("\n")
+                if (!bad) { geminiField.text.clear(); keyField.text.clear() }
+                done(!bad)
+            }
+        }.start()
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()

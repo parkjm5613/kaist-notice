@@ -650,6 +650,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   function renderBanners() {
     const s = state.status, b = [];
     if (DEMO) b.push(banner('good', '화면 미리보기예요. 샘플 공지로 보여 드려요.'));
+    if (state.watching) b.push(banner('good', '저장한 계정으로 포털을 확인하고 있어요…'));
     if (!s.configured) b.push(banner('good', '포털 계정과 인증 메일을 넣어야 시작돼요.', 'openSetup', '설정하기'));
     else if (s.state === 'blocked') b.push(banner('good', '아이디나 비밀번호가 거부돼 자동 로그인을 멈췄어요.', 'openSetup', '다시 입력'));
     else if (s.state === 'loginFailed') b.push(banner('good', '자동 로그인에 실패했어요.', 'openLoginTest', '과정 보기'));
@@ -932,6 +933,24 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   $('#back').onclick = closeNotice;
   $('#openPortal').onclick = () => { if (state.current) api.portal(state.current.url || PORTAL); };
 
+  // 계정 설정을 저장하고 돌아왔을 때: 그때 시작한 확인이 끝날 때까지 배너로 알리고 결과를 보여 줌
+  window.onSetupSaved = since => {
+    state.watching = true; state.status = api.status(); renderBanners();
+    clearInterval(state.watchT);
+    let n = 0;
+    state.watchT = setInterval(() => {
+      n++; const s = api.status();
+      const done = s.running !== '1' && (s.lastAttempt || '') >= since;
+      if (!done && n < 120) return;
+      clearInterval(state.watchT); state.watching = false;
+      api._nv = null; render({ dy: 2, step: 10 });
+      if (!done) toast('확인이 오래 걸리고 있어요 · 끝나면 목록에 반영돼요', 'info');
+      else if (s.state === 'ok') toast('확인 완료 · ' + (s.lastResult || ''), 'ok');
+      else toast({ setup: '계정 정보가 더 필요해요', blocked: '아이디나 비밀번호가 거부됐어요', loginFailed: '자동 로그인에 실패했어요 · 설정 탭을 봐 주세요' }[s.state]
+        || '확인 중 문제가 생겼어요 · 설정 탭의 기록을 봐 주세요', 'warn');
+    }, 1500);
+  };
+
   // 지금 확인. 끝나면 목록을 다시 그리고 onDone 호출
   function checkNow(onDone) {
     const finish = (msg, kind) => { render({ dy: 2, step: 10 }); toast(msg, kind); if (onDone) onDone(); };
@@ -1098,10 +1117,10 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 
   // ---------- 사용 한도 (AI 사용 한도에 도달했을 때 남은 시간) ----------
   function activeBlock() {
-    const until = Math.max((chat.block && chat.block.until) || 0, state.status.aiBlockedUntil || 0);
+    const until = state.status.aiBlockedUntil || 0;      // 앱이 기억하는 현재 키의 한도 (키를 바꾸면 지워짐)
     if (until <= Date.now()) return null;
     const daily = chat.block && chat.block.until === until ? chat.block.daily : !!state.status.aiBlockedDaily;
-    return { until, daily, engine: (chat.block && chat.block.engine) || state.status.aiEngine || 'AI' };
+    return { until, daily, engine: state.status.aiEngine || (chat.block && chat.block.engine) || 'AI' };
   }
   function whenText(t) {
     const d = new Date(t), now = new Date();

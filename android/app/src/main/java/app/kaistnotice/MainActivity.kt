@@ -111,6 +111,12 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         web.evaluateJavascript("window.onAppResume && window.onAppResume()", null)
+        // 계정 설정을 저장하고 돌아왔으면: 그때 시작한 확인이 끝날 때까지 화면이 지켜보고 결과를 보여 줌
+        if (Store.getFlag(this, "watchCheck")) {
+            Store.setFlag(this, "watchCheck", false)
+            val since = Store.getStatus(this, "setupSavedAt")
+            web.evaluateJavascript("window.onSetupSaved && window.onSetupSaved(${JSONObject.quote(since)})", null)
+        }
     }
 
     @Deprecated("Deprecated in Java")

@@ -18,17 +18,29 @@ object Ai {
     /** code: HTTP 상태 (네트워크 오류는 0). 한도에 도달하면 until(언제 풀리는지, epoch ms)과 daily(하루 한도인지) */
     class AiException(val code: Int, message: String, val until: Long = 0L, val daily: Boolean = false) : RuntimeException(message)
 
-    /** 사용 한도에 도달한 동안은 AI를 부르지 않음 (공지 판단은 멈췄다가 풀리면 이어서, 대화는 남은 시간 안내) */
-    fun blockedUntil(ctx: Context): Long = Store.getLong(ctx, "aiBlockedUntil").takeIf { it > System.currentTimeMillis() } ?: 0L
-    fun blockedDaily(ctx: Context): Boolean = Store.getFlag(ctx, "aiBlockedDaily")
+    /**
+     * 사용 한도에 도달한 동안은 AI를 부르지 않음 (공지 판단은 멈췄다가 풀리면 이어서, 대화는 남은 시간 안내).
+     * 한도는 AI(Gemini/Claude)마다 따로 기억하고, 키를 바꾸면 지움 (새 키는 한도가 따로라서).
+     */
+    fun blockedUntil(ctx: Context): Long {
+        val p = provider(ctx) ?: return 0L
+        return Store.getLong(ctx, "aiBlockedUntil_${p.name}").takeIf { it > System.currentTimeMillis() } ?: 0L
+    }
+    fun blockedDaily(ctx: Context): Boolean = provider(ctx)?.let { Store.getFlag(ctx, "aiBlockedDaily_${it.name}") } ?: false
+    fun clearBlock(ctx: Context, p: Provider) {
+        Store.setLong(ctx, "aiBlockedUntil_${p.name}", 0L)
+        Store.setFlag(ctx, "aiBlockedDaily_${p.name}", false)
+        Store.setLong(ctx, "aiBlockedUntil", 0L)      // 예전 버전의 공통 기록
+        Store.diag(ctx, "ai: limit cleared for ${p.label} (key changed)")
+    }
     /** 지금 공지 판단에 AI를 쓸 수 있는지 (키가 있고 사용 한도에 도달하지 않음) */
     fun ready(ctx: Context): Boolean = provider(ctx) != null && blockedUntil(ctx) == 0L
 
-    private fun block(ctx: Context, e: AiException) {
-        if (e.until <= 0L) return
-        Store.setLong(ctx, "aiBlockedUntil", e.until)
-        Store.setFlag(ctx, "aiBlockedDaily", e.daily)
-        Store.diag(ctx, "ai: rate limited (${if (e.daily) "daily quota" else "short-term"}) until ${java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(e.until))}")
+    private fun block(ctx: Context, p: Provider?, e: AiException) {
+        if (e.until <= 0L || p == null) return
+        Store.setLong(ctx, "aiBlockedUntil_${p.name}", e.until)
+        Store.setFlag(ctx, "aiBlockedDaily_${p.name}", e.daily)
+        Store.diag(ctx, "ai: ${p.label} rate limited (${if (e.daily) "daily quota" else "short-term"}) until ${java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(e.until))}")
     }
 
     // ---------- 사용량 기록 (한도 기준일 = 미국 태평양 시간 날짜) ----------
@@ -101,8 +113,9 @@ object Ai {
         val until = blockedUntil(ctx)
         if (until > 0L) throw AiException(429, "rate limited (cached)", until, blockedDaily(ctx))
         val u = LongArray(2)      // [입력 토큰, 출력 토큰]
+        val p = provider(ctx)
         try {
-            val out = when (provider(ctx)) {
+            val out = when (p) {
                 Provider.CLAUDE -> claude(Secrets.get(ctx, Secrets.CLAUDE_KEY)!!, claudeModel, system, msgs, maxTokens, u)
                 Provider.GEMINI -> gemini(ctx, Secrets.get(ctx, Secrets.GEMINI_KEY)!!, system, msgs, json, u)
                 null -> throw AiException(-1, "no key")
@@ -110,8 +123,42 @@ object Ai {
             recordUsage(ctx, u[0], u[1], limited = false)
             return out
         } catch (e: AiException) {
-            if (e.code == 429) { block(ctx, e); recordUsage(ctx, 0, 0, limited = true) }
+            if (e.code == 429) { block(ctx, p, e); recordUsage(ctx, 0, 0, limited = true) }
             throw e
+        }
+    }
+
+    /**
+     * 새로 넣은 키를 아주 짧은 요청 한 번으로 확인.
+     * 결과: 0 = 사용 가능, 1 = 키는 맞지만 사용 한도에 도달, 2 = 쓸 수 없음 (+ 한국어 설명)
+     */
+    fun verify(ctx: Context, p: Provider, key: String): Pair<Int, String> {
+        val u = LongArray(2)
+        val msgs = listOf(Msg("user", "ping"))
+        return try {
+            when (p) {
+                Provider.GEMINI -> gemini(ctx, key, "Reply with OK only.", msgs, false, u)
+                Provider.CLAUDE -> claude(key, Classifier.DEFAULT_MODEL, "Reply with OK only.", msgs, 5, u)
+            }
+            recordUsage(ctx, u[0], u[1], limited = false)
+            Store.diag(ctx, "ai: ${p.label} key verified")
+            0 to "확인했어요 · 사용할 수 있어요"
+        } catch (e: AiException) {
+            Store.diag(ctx, "ai: ${p.label} key check failed: ${e.message?.take(200)}")
+            when (e.code) {
+                429 -> {
+                    block(ctx, p, e); recordUsage(ctx, 0, 0, limited = true)
+                    val at = java.text.SimpleDateFormat("M월 d일 a h:mm", java.util.Locale.KOREA).format(java.util.Date(e.until))
+                    1 to "키는 맞지만 이 키도 사용 한도에 도달했어요 · $at 이후 다시 쓸 수 있어요"
+                }
+                400, 401, 403 -> 2 to "키가 올바르지 않아요 (HTTP ${e.code}). 다시 복사해 넣어 주세요"
+                404 -> 2 to "이 키로 쓸 수 있는 모델이 없어요"
+                0 -> 2 to "AI 서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요"
+                else -> 2 to "확인하지 못했어요 (HTTP ${e.code})"
+            }
+        } catch (e: Exception) {
+            Store.diag(ctx, "ai: ${p.label} key check error: ${e.javaClass.simpleName}")
+            2 to "확인하지 못했어요"
         }
     }
 
