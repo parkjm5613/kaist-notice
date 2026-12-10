@@ -8,7 +8,8 @@ KAIST 포털 공지 중 **사용자가 만든 항목**에 맞는 공지를 AI(Ge
 android/   네이티브 앱 (Kotlin) — 자동 로그인, 15분 주기 확인, 알림, 암호화 저장
 web/       index.html  설치 홈페이지 (APK 다운로드 버튼)
            app.html    앱 화면. 앱은 GitHub Pages의 이 파일을 불러와 그림 → 화면 수정은 재설치 없이 반영
-tests/     분류 규칙·인증번호 메일 파싱 검사 (node tests/logic.test.mjs)
+tests/     로직 검사 (node tests/logic.test.mjs)
+CLAUDE.md  Claude Code로 이어서 작업할 때 읽는 안내
 .github/   main에 push하면 APK 빌드 → Releases 게시 → Pages 배포
 ```
 
@@ -17,12 +18,12 @@ tests/     분류 규칙·인증번호 메일 파싱 검사 (node tests/logic.te
 1. 알람(절전 중에도 울리는 `setAndAllowWhileIdle`) → 15분마다 확인 작업 실행
 2. 포털 공지 API(`/wz/api/board/recents`) 조회. 세션이 풀려 있으면 화면 없는 WebView로 SSO 자동 로그인
    (ID/PW 탭 → 2차 인증 '외부 메일' → 메일(IMAP)에서 인증번호 읽기 → 새 기기 등록 → 포털)
-3. 새 공지 본문 수집 → 키워드 사전필터 → (API 키가 있으면) Claude 판단 → 저장 → 조건에 맞으면 알림
+3. 새 공지 본문 수집 → 사용자가 만든 항목 기준으로 AI(Gemini 또는 Claude)가 판단 → 저장 → 맞으면 알림. AI를 못 쓰면 판단을 미뤘다가 이어서 함 (키워드 판단 없음)
 4. 알림을 누르면 앱 안에서 공지 원문 표시
 
 ## 보안
 
-- 포털 아이디·비밀번호, 인증 메일 주소·앱 비밀번호, Claude API 키: Android Keystore(AES-256-GCM)로 암호화해 앱 전용 저장소에만 저장. 백업·기기 이전 제외
+- 포털 아이디·비밀번호, 인증 메일 주소·앱 비밀번호, AI API 키(Gemini·Claude): Android Keystore(AES-256-GCM)로 암호화해 앱 전용 저장소에만 저장. 백업·기기 이전 제외
 - 인증 메일은 KAIST 인증번호만 받는 전용 메일을 권장 (앱 비밀번호가 유출돼도 그 메일함만 노출)
 - 입력은 네이티브 화면(SetupActivity, 캡처 차단)에서만. 웹 화면(app.html)이 쓰는 Bridge는 계정 정보를 읽을 수 없음
 - 계정 정보는 `kaist.ac.kr` 페이지에만 입력. 로그인 WebView는 다른 도메인 이동을 차단
