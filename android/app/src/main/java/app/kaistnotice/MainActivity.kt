@@ -13,6 +13,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -46,6 +48,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         web = WebView(this)
         web.setBackgroundColor(Ui.bg(this))
+        web.overScrollMode = View.OVER_SCROLL_NEVER // 당겨서 새로고침은 화면(app.html)이 직접 그림
         root = FrameLayout(this).apply { addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
         setContentView(root)
         Ui.edgeToEdge(this, root)
@@ -167,6 +170,12 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun openLoginTest() = runOnUiThread { startActivity(Intent(ctx, LoginTestActivity::class.java)); Ui.sheetOpenedLegacy(ctx) }
+
+        /** 당겨서 새로고침이 기준선을 넘을 때 짧은 진동 (권한 불필요) */
+        @JavascriptInterface
+        fun haptic() = runOnUiThread {
+            web.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+        }
 
         /** 화면 테마 변경 (system | light | dark). 실제로 적용된 값(dark/light)을 돌려줌 */
         @JavascriptInterface

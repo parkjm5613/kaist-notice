@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KAIST 공지 알리미</title>
-<meta name="claude:search" content="안드로이드 앱 'KAIST 공지 알리미'의 화면입니다. 포털 공지 중 교내 근로와 유급 조교·튜터·멘토 모집만 골라 둥근 카드 목록으로 보여 주고, 누르면 공지 본문과 판단 근거를 보여 줍니다. 무채색 바탕에 떠 있는 하단 탭으로 알림 대상, 전체 공지, 설정을 오가며, 화면 전환마다 부드러운 움직임이 있고 라이트·다크 테마를 고를 수 있습니다. 브라우저에서는 샘플 데이터로 미리보기됩니다.">
+<meta name="claude:search" content="안드로이드 앱 'KAIST 공지 알리미'의 화면입니다. 포털 공지 중 교내 근로와 유급 조교·튜터·멘토 모집만 골라 둥근 카드 목록으로 보여 주고, 누르면 공지 본문과 판단 근거를 보여 줍니다. 무채색 바탕에 떠 있는 하단 탭으로 알림 대상, 전체 공지, 설정을 오가며, 화면 전환마다 부드러운 움직임이 있고, 목록을 당겨서 새로고침하며 다크 모드를 켜고 끌 수 있습니다. 브라우저에서는 샘플 데이터로 미리보기됩니다.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* VOICE 차분한 생활 앱 · IDEA 잘 정리된 메모장 · PICTURE 카드 목록 자체
@@ -80,8 +80,14 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .seg .pill { top: 4px; bottom: 4px; border-radius: 10px; background: var(--seg-on); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
   .seg button { position: relative; z-index: 1; flex: 1; padding: 9px 4px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--sub); white-space: nowrap; transition: color .25s ease; }
   .seg button.on { color: var(--ink); }
-  .seg.mini { margin: 0; width: 190px; flex: none; }
-  .seg.mini button { padding: 7px 2px; font-size: 13px; }
+  /* 다크 모드 스위치 (둥근 사각형) */
+  .switch { position: relative; width: 52px; height: 32px; border-radius: 11px; background: var(--line); flex: none; transition: background-color .3s ease; }
+  .switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 8px; background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,.18); transition: transform .38s cubic-bezier(.34,1.4,.64,1), background-color .3s ease; }
+  .switch.on { background: var(--ink); }
+  .switch.on::after { transform: translateX(20px); background: var(--bg); }
+  .switch:active::after { width: 28px; }
+  .switch.on:active::after { transform: translateX(16px); }
   .seg button em { font-style: normal; color: var(--faint); font-weight: 500; margin-left: 3px; }
   .card { display: block; width: 100%; text-align: left; background: var(--card); border-radius: 20px; padding: 16px 18px; margin-top: 10px; box-shadow: var(--shadow); }
   .card { transition: transform .18s ease; }
@@ -126,7 +132,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     transition: transform .36s cubic-bezier(.2,.8,.2,1), box-shadow .36s; }
   #detail.open { transform: none; box-shadow: -16px 0 40px rgba(0,0,0,.10); }
   /* 상세가 열릴 때 뒤쪽 목록이 살짝 밀리며 흐려짐 */
-  .top, #banners, main { transition: transform .36s cubic-bezier(.2,.8,.2,1), opacity .36s ease; }
+  .top, #banners, main { transform: translateY(var(--pull, 0px)); transition: transform .36s cubic-bezier(.2,.8,.2,1), opacity .36s ease; }
+  body.pulling .top, body.pulling #banners, body.pulling main { transition: none; }
   body.detail-open .top, body.detail-open #banners, body.detail-open main { transform: translateX(-28px) scale(.985); opacity: .35; }
   .dtop { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; padding: 12px 16px; background: var(--bg); }
   .dwrap { padding: 4px 16px 112px; }
@@ -173,6 +180,20 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     border-radius: 14px; font-size: 14px; font-weight: 550; opacity: 0; transition: opacity .2s ease, transform .42s cubic-bezier(.34,1.4,.64,1); pointer-events: none; z-index: 20; white-space: nowrap; }
   .toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
 </style>
+<style>
+  html, body { overscroll-behavior-y: none; }
+  /* 당겨서 새로고침 표시 */
+  #ptr { position: fixed; top: 6px; left: 50%; z-index: 7; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%; background: var(--card);
+    box-shadow: 0 4px 16px rgba(0,0,0,.14), 0 0 0 1px var(--line); display: grid; place-items: center; pointer-events: none;
+    transform: translateY(-60px) scale(.6); opacity: 0; transition: transform .42s cubic-bezier(.34,1.3,.64,1), opacity .25s ease; }
+  body.pulling #ptr { transition: none; }
+  #ptr svg { width: 22px; height: 22px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
+  #ptr circle { stroke-dasharray: 52; stroke-dashoffset: 52; transition: stroke-dashoffset .1s linear; }
+  #ptr.ready circle { stroke: var(--work); }
+  #ptr.loading svg { animation: spin .75s linear infinite; }
+  #ptr.loading circle { stroke-dashoffset: 36 !important; stroke: var(--ink); }
+</style>
+<div id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.3"/></svg></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -267,14 +288,17 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     else if (mode === 'system') delete root.dataset.theme;               // 브라우저: 기기 설정 따름
     else root.dataset.theme = mode;
   }
+  // 지금 화면이 다크인지 (저장값이 없으면 폰 설정)
+  function isDarkNow() {
+    if (A) return !!state.status.dark;
+    const m = themeMode();
+    return m === 'dark' || (m === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  }
   function setTheme(mode, x, y) {
-    if (mode === themeMode()) return;
-    const box = $('#themeSeg');
     const apply = () => {
       if (A) { A.setTheme(mode); state.status = api.status(); }
       else { try { localStorage.setItem('kn-theme', mode); } catch (e) {} }
       paintTheme();
-      if (box) { box.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode)); placePill(box, !document.startViewTransition); }
     };
     if (RM || !document.startViewTransition) {
       const root = document.documentElement;
@@ -404,9 +428,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const done = t => '<span class="done">' + t + '</span>';
   const todo = (act, t) => '<button class="sbtn" data-act="' + act + '">' + t + '</button>';
   const tool = (act, k, sub) => '<button class="row" data-act="' + act + '"><span class="k">' + k + (sub ? '<span class="s">' + sub + '</span>' : '') + '</span>' + ICON.chev + '</button>';
-  const themeSeg = () => '<div class="seg mini" id="themeSeg"><span class="pill"></span>' +
-    [['system', '자동'], ['light', '라이트'], ['dark', '다크']].map(([m, l]) =>
-      '<button data-mode="' + m + '" class="' + (themeMode() === m ? 'on' : '') + '">' + l + '</button>').join('') + '</div>';
+  const darkSwitch = () => '<button class="switch' + (isDarkNow() ? ' on' : '') + '" id="darkSwitch" role="switch" aria-checked="' + isDarkNow() + '" aria-label="다크 모드"></button>';
 
   function renderSettings() {
     const s = state.status;
@@ -420,7 +442,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       (s.lastError ? row('최근 오류', '<span class="v">' + esc(s.lastError) + '</span>') : '') +
       '</div>';
     html += '<div class="sect">화면</div><div class="group">' +
-      row('테마', themeSeg(), '자동은 폰 설정을 따라요') +
+      row('다크 모드', darkSwitch()) +
       '</div>';
     html += '<div class="sect">시작하려면</div><div class="group">' +
       row('계정', s.configured ? done('완료') : todo('openSetup', '설정'), s.configured ? esc(s.portalId) + ' · 이 폰에만 암호화 저장' : '포털 아이디·비밀번호, 2차 인증 메일') +
@@ -442,7 +464,6 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       tool('openSetup', '계정 다시 입력') +
       '</div>';
     $('#main').innerHTML = html;
-    placePill($('#themeSeg'), false);
     const sel = $('#interval');
     if (sel) sel.onchange = () => { if (DEMO) { toast('앱에서만 동작해요'); return; } A.setInterval(parseInt(sel.value, 10)); toast(sel.value + '분마다 확인할게요'); };
   }
@@ -512,35 +533,89 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   document.querySelectorAll('nav button').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
   $('#back').onclick = closeNotice;
   $('#openPortal').onclick = () => { if (state.current) api.open(state.current.url || PORTAL); };
-  $('#refresh').onclick = () => checkNow();
+  $('#refresh').onclick = () => { if (!refreshing) checkNow(); };
 
-  function checkNow() {
-    api.checkNow();
-    if (DEMO) return;
-    toast('확인을 시작했어요');
+  // 지금 확인. 끝나면 목록을 다시 그리고 onDone 호출
+  function checkNow(onDone) {
     const btn = $('#refresh'); btn.classList.add('spin');
+    const finish = msg => { btn.classList.remove('spin'); render({ dy: 6, step: 24 }); toast(msg); if (onDone) onDone(); };
+    if (DEMO) { setTimeout(() => finish('최신 상태예요 (미리보기)'), 1100); return; }
     const before = state.status.lastAttempt; let n = 0;
+    A.checkNow();
     clearInterval(state.polling);
     state.polling = setInterval(() => {
       n++; const s = api.status();
-      if ((s.lastAttempt !== before && s.running !== '1') || n > 60) {
-        clearInterval(state.polling); btn.classList.remove('spin'); render({ dy: 6, step: 24 });
-        toast(s.state === 'ok' ? (s.lastResult || '확인 완료') : s.state === 'setup' ? '계정 설정이 필요해요' : '문제가 있어요 · 설정 탭을 봐 주세요');
+      if ((s.lastAttempt !== before && s.running !== '1') || n > 90) {
+        clearInterval(state.polling);
+        finish(s.state === 'ok' ? (s.lastResult || '확인 완료') : s.state === 'setup' ? '계정 설정이 필요해요' : '문제가 있어요 · 설정 탭을 봐 주세요');
       }
-    }, 3000);
+    }, 1500);
   }
+
+  // ---------- 당겨서 새로고침 (알림 대상·전체 공지) ----------
+  const ptr = $('#ptr'), ring = ptr.querySelector('circle'), ptrSvg = ptr.querySelector('svg');
+  const PULL_MAX = 120, TRIGGER = 78;
+  let startY = null, pull = 0, refreshing = false, buzzed = false;
+  const canPull = () => state.tab !== 'settings' && !state.current && !refreshing && window.scrollY <= 0;
+  function setPull(d) {
+    pull = d;
+    const p = Math.min(d / TRIGGER, 1);
+    const shift = d * 0.6;                       // 목록이 내려온 만큼, 표시는 제목 위 빈 공간에
+    document.body.style.setProperty('--pull', shift + 'px');
+    ptr.style.opacity = Math.min(1, d / 28);
+    ptr.style.transform = `translateY(${shift - 34}px) scale(${0.6 + 0.4 * p})`;
+    ptrSvg.style.transform = `rotate(${d * 2.4}deg)`;
+    ring.style.strokeDashoffset = 52 * (1 - p * 0.82);
+    ptr.classList.toggle('ready', p >= 1);
+    if (p >= 1 && !buzzed) { buzzed = true; if (A && typeof A.haptic === 'function') A.haptic(); }
+    if (p < 1) buzzed = false;
+  }
+  function settle() {
+    pull = 0; buzzed = false;
+    document.body.style.setProperty('--pull', '0px');
+    ptr.style.transform = ''; ptr.style.opacity = ''; ptrSvg.style.transform = ''; ring.style.strokeDashoffset = '';
+    ptr.classList.remove('ready', 'loading');
+  }
+  addEventListener('touchstart', e => { startY = (canPull() && e.touches.length === 1) ? e.touches[0].clientY : null; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (startY === null) return;
+    const dy = e.touches[0].clientY - startY;
+    if (dy <= 0 || window.scrollY > 0) { if (pull) { document.body.classList.remove('pulling'); settle(); } return; }
+    document.body.classList.add('pulling');
+    setPull(PULL_MAX * (1 - Math.exp(-dy / (PULL_MAX * 1.2))) * 1.15);   // 당길수록 뻑뻑해짐
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  const endPull = () => {
+    if (startY === null) return;
+    startY = null;
+    document.body.classList.remove('pulling');
+    if (pull < TRIGGER) { settle(); return; }
+    refreshing = true;
+    ptr.classList.remove('ready'); ptr.classList.add('loading');
+    ptr.style.transform = 'translateY(14px) scale(1)'; ptr.style.opacity = '1'; ptrSvg.style.transform = '';
+    document.body.style.setProperty('--pull', '52px');
+    checkNow(() => { refreshing = false; settle(); });
+  };
+  addEventListener('touchend', endPull);
+  addEventListener('touchcancel', endPull);
 
   document.addEventListener('click', e => {
     const card = e.target.closest('.card[data-id]');
     if (card) { openNotice(card.dataset.id); return; }
     const f = e.target.closest('[data-filter]');
     if (f) { setFilter(f.dataset.filter); return; }
-    const tm = e.target.closest('[data-mode]');
-    if (tm) { setTheme(tm.dataset.mode, e.clientX, e.clientY); return; }
+    const sw = e.target.closest('#darkSwitch');
+    if (sw) {
+      // 스위치가 먼저 미끄러지고, 이어서 테마가 번짐
+      const on = !sw.classList.contains('on');
+      sw.classList.toggle('on', on); sw.setAttribute('aria-checked', on);
+      setTimeout(() => setTheme(on ? 'dark' : 'light', e.clientX, e.clientY), RM ? 0 : 170);
+      return;
+    }
     const act = e.target.closest('[data-act]');
     if (!act) return;
     const a = act.dataset.act;
-    if (a === 'checkNow') checkNow();
+    if (a === 'checkNow') { if (!refreshing) checkNow(); }
     else if (a === 'update') api.open(state.update.apkUrl);
     else if (a === 'copyDiagnostics') { api.call('copyDiagnostics'); if (!DEMO) toast('복사했어요 · Claude에게 붙여 넣어 주세요'); }
     else if (a === 'showDiag') {
