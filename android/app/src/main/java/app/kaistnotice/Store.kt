@@ -111,6 +111,12 @@ object Store {
     } }
     fun clearResetRecord(ctx: Context, catId: String) = prefs(ctx).edit().remove("reset_$catId").apply()
 
+    // ---------- 최초 탐색 중인 항목 (이때 찾은 공지도 푸시 알림) ----------
+    fun initialCats(ctx: Context): Set<String> = prefs(ctx).getStringSet("initialSearchCats", emptySet())?.toSet() ?: emptySet()
+    fun addInitialCat(ctx: Context, id: String) = prefs(ctx).edit().putStringSet("initialSearchCats", initialCats(ctx) + id).apply()
+    fun removeInitialCat(ctx: Context, id: String) = prefs(ctx).edit().putStringSet("initialSearchCats", initialCats(ctx) - id).apply()
+    fun clearInitialCats(ctx: Context) = prefs(ctx).edit().remove("initialSearchCats").apply()
+
     /** 지금 있는 분류 id (삭제한 분류의 공지는 알림 탭에서 빠짐). 저장값이 같으면 다시 읽지 않음 */
     @Volatile private var catCache: Pair<String?, Set<String>> = Pair("\u0000", emptySet())
     private fun categoryIds(ctx: Context): Set<String> {

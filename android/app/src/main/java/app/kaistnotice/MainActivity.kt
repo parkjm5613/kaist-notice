@@ -338,6 +338,7 @@ class MainActivity : Activity() {
             if (list.any { it.name == n }) return categoriesJson(JSONObject().put("error", "같은 이름이 있어요"))
             val c = Category.newCustom(n)
             Store.putCategory(ctx, c)
+            Store.addInitialCat(ctx, c.id)        // 최초 탐색에서 찾은 공지도 푸시 알림
             Store.diag(ctx, "category added: ${c.id}")
             startRejudge("category added")
             return categoriesJson(JSONObject().put("id", c.id))
@@ -371,6 +372,7 @@ class MainActivity : Activity() {
         fun deleteCategory(id: String): String {
             Store.removeCategory(ctx, id)
             Store.clearResetRecord(ctx, id)
+            Store.removeInitialCat(ctx, id)
             Store.diag(ctx, "category deleted: $id")
             Thread { Store.prune(ctx) }.start()      // 범위가 좁아졌을 수 있음
             return categoriesJson()

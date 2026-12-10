@@ -222,8 +222,9 @@ object Checker {
         // 오류가 거듭 난 공지는 뒤로 (한 공지 때문에 나머지가 막히지 않게)
         val pending = Store.loadNotices(ctx).filter { it.optBoolean("aiPending") && Store.noticeMs(it).let { t -> t == 0L || t >= aiCut } }
             .sortedWith(compareBy<JSONObject> { it.optInt("aiTries") }.thenByDescending { it.optLong("id") })
-        if (pending.isEmpty()) return
+        if (pending.isEmpty()) { Store.clearInitialCats(ctx); return }      // 판단할 공지가 없으면 최초 탐색도 끝
         val updated = mutableListOf<JSONObject>()
+        val initial = Store.initialCats(ctx)      // 최초 탐색 중인 항목: 찾은 공지도 푸시 알림
         var notified = 0; var judged = 0; var failsInRow = 0
         for (n in pending) {
             if (System.currentTimeMillis() - start > CATCH_UP_BUDGET_MS) break
@@ -248,13 +249,19 @@ object Checker {
             val wasNotify = n.optBoolean("notify")
             applyJudgement(n, j)
             n.put("aiPending", false).remove("aiTries")
-            if (j.notify && !wasNotify && !n.optBoolean("past") && !n.optBoolean("rejudged")) {
+            val fresh = !n.optBoolean("past") && !n.optBoolean("rejudged")
+            if (j.notify && !wasNotify && (fresh || j.category in initial)) {
                 n.put("read", false)
                 Notifier.notice(ctx, n); notified++
             }
             updated.add(n)
         }
         Store.addNotices(ctx, updated)
+        // 판단 대기가 모두 끝나면 최초 탐색도 끝남
+        if (initial.isNotEmpty() && Store.loadNotices(ctx).none { it.optBoolean("aiPending") && Store.noticeMs(it).let { t -> t == 0L || t >= aiCut } }) {
+            Store.clearInitialCats(ctx)
+            Store.diag(ctx, "ai catch-up: initial search finished for ${initial.size} item(s)")
+        }
         Store.diag(ctx, "ai catch-up: judged=$judged/${pending.size} newlyNotified=$notified${if (!Ai.ready(ctx)) " (ai unavailable, paused)" else ""}")
     }
 
