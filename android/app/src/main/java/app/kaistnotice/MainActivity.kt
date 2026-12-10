@@ -38,7 +38,6 @@ class MainActivity : Activity() {
     companion object {
         const val EXTRA_OPEN_ID = "open_id"
         private const val ASSET_UI = "file:///android_asset/app.html"
-        private const val REJUDGE_ON_CHANGE = Store.MAX_ALL
     }
 
     private lateinit var web: WebView
@@ -152,6 +151,7 @@ class MainActivity : Activity() {
         sb.append("lastError=${st("lastError")}\n")
         sb.append("configured=${Secrets.portalConfigured(this)} loginBlocked=${Store.getFlag(this, "loginBlocked")} ")
         sb.append("batteryExempt=${batteryExempt()} notifAllowed=${Notifier.allowed(this)} interval=${Store.intervalMin(this)}min theme=${Store.themeMode(this)}\n")
+        sb.append("ranges: all=${Store.rangeDays(this, "all")}d ${cats.joinToString(" ") { "${it.id}=${Store.rangeDays(this, it.id)}d" }} max=${Store.maxRangeDays(this)}d backfillReached=${Store.getLong(this, "backfillReached")} cursor=${Store.getLong(this, "backfillCursor")}\n")
         sb.append("ai=${ai?.label ?: "none"} prefer=${Store.aiPrefer(this)} geminiKey=${Secrets.has(this, Secrets.GEMINI_KEY)} claudeKey=${Secrets.has(this, Secrets.CLAUDE_KEY)} geminiModel=${st("geminiModel")}\n")
         sb.append("--- categories (${cats.size}) ---\n")
         cats.forEach { sb.append("${it.id}: name=\"${it.name}\" pay=${it.pay} keywords=${it.keywords.size} default=${it.rulesDefault}\n") }
@@ -166,7 +166,15 @@ class MainActivity : Activity() {
     /** 분류가 바뀌면 받아 둔 최근 공지를 새 기준으로 다시 판단 (화면을 닫아도 계속) */
     private fun startRejudge(why: String) {
         val app = applicationContext
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { Checker.rejudge(app, REJUDGE_ON_CHANGE, why) }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { Checker.rejudge(app, why) }
+    }
+
+    /** {all: 7, categories: {id: days}, choices: [...]} */
+    private fun rangesJson(): JSONObject {
+        val cats = JSONObject()
+        Store.categories(this).forEach { cats.put(it.id, Store.rangeDays(this, it.id)) }
+        return JSONObject().put("all", Store.rangeDays(this, "all")).put("categories", cats)
+            .put("choices", JSONArray(Store.RANGE_CHOICES))
     }
 
     private fun batteryExempt(): Boolean =
@@ -175,15 +183,36 @@ class MainActivity : Activity() {
     inner class Bridge {
         private val ctx get() = this@MainActivity
 
+        /** 화면에 보일 공지만 (전체 공지 범위 안이거나, 분류 범위 안의 알림 대상). 본문은 빼고 */
         @JavascriptInterface
         fun getNotices(): String {
             val arr = JSONArray()
+            val now = System.currentTimeMillis()
             Store.loadNotices(ctx).forEach { n ->
-                val o = JSONObject(n.toString())
-                o.remove("html")
-                arr.put(o)
+                val all = Store.inAll(ctx, n, now)
+                val match = Store.inMatch(ctx, n, now)
+                if (!all && !match) return@forEach
+                n.remove("html")
+                arr.put(n.put("inAll", all).put("inMatch", match))
             }
             return arr.toString()
+        }
+
+        /** 공지 목록이 바뀌었는지 (바뀌었을 때만 화면이 목록을 다시 받음) */
+        @JavascriptInterface
+        fun getNoticesVersion(): String = Store.getLong(ctx, "noticesVersion").toString() + ":" +
+            Store.rangeDays(ctx, "all") + ":" + Store.categories(ctx).joinToString(",") { "${it.id}=${Store.rangeDays(ctx, it.id)}" }
+
+        /** 검색 범위 바꾸기: scope = "all" 또는 분류 id, days = 7·30·90·180·365 */
+        @JavascriptInterface
+        fun setRange(scope: String, days: Int): String {
+            val before = Store.maxRangeDays(ctx)
+            Store.setRangeDays(ctx, scope, days)
+            val after = Store.maxRangeDays(ctx)
+            Store.diag(ctx, "range: $scope=$days (max $before -> $after)")
+            if (after > before) Scheduler.runNow(ctx, "range")      // 더 넓어지면 과거 공지를 바로 받기 시작
+            else Thread { Store.prune(ctx) }.start()                // 좁아지면 범위 밖 정리
+            return rangesJson().toString()
         }
 
         @JavascriptInterface
@@ -220,6 +249,8 @@ class MainActivity : Activity() {
             s.put("categories", cats)
             s.put("categoryMax", Category.MAX_COUNT)
             s.put("aiPrefer", Store.aiPrefer(ctx))
+            s.put("ranges", rangesJson())
+            s.put("aiPendingCount", Store.getLong(ctx, "aiPendingCount"))
             s.put("chat", true)
             s.put("fromPlay", fromPlay())
             return s.toString()

@@ -10,19 +10,56 @@ import java.util.Locale
 
 /** 공지·상태·진단 기록 저장 (앱 전용 저장소) */
 object Store {
-    /** 전체 공지: 가장 최근 100개만 */
-    const val MAX_ALL = 100
-    /** 알림 탭: 분류마다 가장 최근 10개만 (전체 100개에서 밀려나도 이 10개는 남김) */
-    const val PER_CATEGORY = 10
-    private const val MAX_KNOWN = 5000
+    private const val MAX_KNOWN = 40_000
     private const val MAX_DIAG = 60_000
+    private const val DAY_MS = 86_400_000L
+    /** 검색 범위 선택지 (일): 일주일, 한 달, 3개월, 6개월, 1년 */
+    val RANGE_CHOICES = listOf(7, 30, 90, 180, 365)
+    const val DEFAULT_ALL_RANGE = 7
+    const val DEFAULT_CATEGORY_RANGE = 30
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("state", Context.MODE_PRIVATE)
     private fun noticeFile(ctx: Context) = File(ctx.filesDir, "notices.json")
+    private fun knownFile(ctx: Context) = File(ctx.filesDir, "known.txt")
+    private fun bodyDir(ctx: Context) = File(ctx.filesDir, "bodies").apply { mkdirs() }
+    private fun bodyFile(ctx: Context, id: Long) = File(bodyDir(ctx), "$id.html")
     private fun diagFile(ctx: Context) = File(ctx.filesDir, "diag.txt")
     private val lock = Any()
 
-    // ---------- 공지 ----------
+    // ---------- 검색 범위 ----------
+    /** scope: "all"(전체 공지) 또는 분류 id */
+    fun rangeDays(ctx: Context, scope: String): Int {
+        val def = if (scope == "all") DEFAULT_ALL_RANGE else DEFAULT_CATEGORY_RANGE
+        return prefs(ctx).getInt("range_$scope", def).let { if (it in RANGE_CHOICES) it else def }
+    }
+    fun setRangeDays(ctx: Context, scope: String, days: Int) {
+        if (days in RANGE_CHOICES) prefs(ctx).edit().putInt("range_$scope", days).apply()
+    }
+    /** 공지를 받아 둬야 하는 가장 먼 기간 (전체 공지와 모든 분류 중 최대) */
+    fun maxRangeDays(ctx: Context): Int =
+        (listOf(rangeDays(ctx, "all")) + categories(ctx).map { rangeDays(ctx, it.id) }).maxOrNull() ?: DEFAULT_ALL_RANGE
+
+    /** 공지 날짜(포털 regDt, 예: 2026.12.10 09:12:00) → epoch ms. 못 읽으면 0 */
+    fun dateMs(s: String?): Long {
+        val m = Regex("(\\d{4})\\D(\\d{1,2})\\D(\\d{1,2})(?:\\D+(\\d{1,2})\\D(\\d{2}))?").find(s ?: "") ?: return 0L
+        val (y, mo, d) = Triple(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
+        val h = m.groupValues[4].toIntOrNull() ?: 0; val mi = m.groupValues[5].toIntOrNull() ?: 0
+        return try {
+            java.time.LocalDateTime.of(y, mo, d, h, mi).atZone(java.time.ZoneId.of("Asia/Seoul")).toInstant().toEpochMilli()
+        } catch (e: Exception) { 0L }
+    }
+    fun noticeMs(n: JSONObject): Long = dateMs(n.optString("date")).takeIf { it > 0 } ?: dateMs(n.optString("fetchedAt"))
+    private fun within(n: JSONObject, days: Int, now: Long): Boolean {
+        val t = noticeMs(n)
+        return t == 0L || now - t <= days * DAY_MS
+    }
+    /** 전체 공지에 보이는지 */
+    fun inAll(ctx: Context, n: JSONObject, now: Long = System.currentTimeMillis()) = within(n, rangeDays(ctx, "all"), now)
+    /** 알림 탭(분류)에 보이는지: 알림 대상·확인 필요이고 그 분류의 기간 안 */
+    fun inMatch(ctx: Context, n: JSONObject, now: Long = System.currentTimeMillis()): Boolean =
+        (n.optBoolean("notify") || n.optBoolean("review")) && within(n, rangeDays(ctx, n.optString("category")), now)
+
+    // ---------- 공지 (목록은 가볍게, 본문은 공지마다 따로 파일) ----------
     fun loadNotices(ctx: Context): MutableList<JSONObject> {
         synchronized(lock) {
             val f = noticeFile(ctx)
@@ -36,18 +73,39 @@ object Store {
         }
     }
 
+    fun readBody(ctx: Context, id: Long): String = bodyFile(ctx, id).let { if (it.exists()) it.readText() else "" }
+
+    /**
+     * 보관 규칙 (검색 범위 기준):
+     *  - 가장 먼 범위(전체 공지·분류 중 최대) 밖이면 지움
+     *  - 본문 파일은 전체 공지 범위 안이거나, 분류 범위 안의 알림 대상·확인 필요일 때만 남김
+     */
     private fun saveNotices(ctx: Context, list: List<JSONObject>) {
-        // 최근 100개 + 분류마다 알림 대상(확인 필요 포함) 최근 10개. 새 공지가 들어오면 가장 오래된 것부터 밀려남
-        val sorted = list.sortedByDescending { it.optLong("id") }
-        val keepIds = sorted.take(MAX_ALL).map { it.optLong("id") }.toMutableSet()
-        sorted.filter { it.optBoolean("notify") || it.optBoolean("review") }
-            .groupBy { it.optString("category") }
-            .values.forEach { g -> g.take(PER_CATEGORY).forEach { keepIds.add(it.optLong("id")) } }
+        val now = System.currentTimeMillis()
+        val maxDays = maxRangeDays(ctx)
         val arr = JSONArray()
-        sorted.filter { it.optLong("id") in keepIds }.forEach { arr.put(it) }
+        val keepBody = HashSet<Long>()
+        list.sortedByDescending { it.optLong("id") }.forEach { n ->
+            val id = n.optLong("id")
+            // 예전 형식(본문이 목록 안에 있음) → 파일로 옮김
+            if (n.has("html")) {
+                val html = n.optString("html")
+                if (html.isNotEmpty()) bodyFile(ctx, id).writeText(html)
+                n.remove("html")
+            }
+            if (!within(n, maxDays, now)) return@forEach
+            arr.put(n)
+            if (inAll(ctx, n, now) || inMatch(ctx, n, now)) keepBody.add(id)
+        }
         val tmp = File(ctx.filesDir, "notices.json.tmp")
         tmp.writeText(arr.toString())
         tmp.renameTo(noticeFile(ctx))
+        bodyDir(ctx).listFiles()?.forEach { f ->
+            val id = f.name.removeSuffix(".html").toLongOrNull()
+            if (id == null || id !in keepBody) f.delete()
+        }
+        prefs(ctx).edit().putLong("lg_noticesVersion", now)
+            .putLong("lg_aiPendingCount", list.count { it.optBoolean("aiPending") && within(it, maxDays, now) }.toLong()).apply()
     }
 
     fun addNotices(ctx: Context, items: List<JSONObject>) {
@@ -59,7 +117,15 @@ object Store {
         }
     }
 
-    fun getNotice(ctx: Context, id: Long): JSONObject? = loadNotices(ctx).firstOrNull { it.optLong("id") == id }
+    /** 범위를 줄였을 때 바로 정리 */
+    fun prune(ctx: Context) { synchronized(lock) { saveNotices(ctx, loadNotices(ctx)) } }
+
+    /** 화면용 한 개 (본문 포함) */
+    fun getNotice(ctx: Context, id: Long): JSONObject? {
+        val n = loadNotices(ctx).firstOrNull { it.optLong("id") == id } ?: return null
+        if (!n.has("html")) n.put("html", readBody(ctx, id))
+        return n
+    }
 
     fun markRead(ctx: Context, id: Long) {
         synchronized(lock) {
@@ -69,13 +135,19 @@ object Store {
         }
     }
 
-    // ---------- 이미 본 공지 번호 ----------
-    fun knownIds(ctx: Context): MutableSet<Long> =
-        (prefs(ctx).getString("known", "") ?: "").split(',').mapNotNull { it.toLongOrNull() }.toMutableSet()
+    // ---------- 이미 본 공지 번호 (파일) ----------
+    fun knownIds(ctx: Context): MutableSet<Long> {
+        val f = knownFile(ctx)
+        val raw = if (f.exists()) f.readText() else (prefs(ctx).getString("known", "") ?: "")
+        return raw.split(',').mapNotNull { it.trim().toLongOrNull() }.toMutableSet()
+    }
 
     fun addKnown(ctx: Context, ids: Collection<Long>) {
-        val all = knownIds(ctx).apply { addAll(ids) }.sortedDescending().take(MAX_KNOWN)
-        prefs(ctx).edit().putString("known", all.joinToString(",")).apply()
+        synchronized(lock) {
+            val all = knownIds(ctx).apply { addAll(ids) }.sortedDescending().take(MAX_KNOWN)
+            knownFile(ctx).writeText(all.joinToString(","))
+            prefs(ctx).edit().remove("known").apply()
+        }
     }
 
     // ---------- 상태 ----------

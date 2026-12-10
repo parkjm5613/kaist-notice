@@ -343,6 +343,29 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   <div class="rbtns"><button class="sbtn ghost" id="renameCancel">취소</button><button class="sbtn" id="renameSave">저장</button></div>
 </section>
 
+<style>
+  /* 검색 범위 */
+  #range { position: fixed; inset: 0; z-index: 10; background: var(--bg); overflow-y: auto; transform: translateX(100%);
+    transition: transform .34s cubic-bezier(.25,.8,.25,1), box-shadow .34s; }
+  #range.open { transform: none; box-shadow: -8px 0 24px rgba(0,0,0,.06); }
+  body.range-open .top, body.range-open #banners, body.range-open main { transform: translateX(-8px); opacity: .7; }
+  .rgwrap { padding: 2px 16px 40px; }
+  .rgnote { font-size: 13.5px; color: var(--sub); line-height: 1.6; padding: 0 4px 6px; }
+  .rgrow { padding: 14px 16px; }
+  .rgrow + .rgrow { border-top: 1px solid var(--line); }
+  .rgname { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+  .rgname i { width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--faint)); flex: none; }
+  .rgrow .mseg { width: 100%; }
+  .rgrow .mseg button { flex: 1; padding: 7px 0; }
+</style>
+<section id="range" aria-hidden="true">
+  <div class="chtop">
+    <button class="ibtn" id="rangeBack" aria-label="설정으로"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h2>검색 범위</h2>
+  </div>
+  <div class="rgwrap" id="rangeBody"></div>
+</section>
+
 <section id="chat" aria-hidden="true">
   <div class="chtop">
     <button class="ibtn" id="chatBack" aria-label="설정으로"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -404,16 +427,26 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       { id: 9002, category: 'none', notify: false, read: true, title: '신입생 멘토링 프로그램 멘티 모집', dept: '학생상담센터', board: '행사공지', date: '2026.12.08 09:00:00', reason: '멘티(교육을 받는 쪽) 모집이라 제외', by: 'ai', paid: null, attachments: 0, html: '<p>신입생 멘티를 모집합니다.</p>' },
       { id: 9001, category: 'none', notify: false, read: true, title: '학술정보관 동계 운영시간 변경 안내', dept: '학술정보팀', board: '일반공지', date: '2026.12.07 14:22:00', reason: '키워드 사전필터 불통과', by: 'filter', paid: null, attachments: 0, html: '<p>동계 운영시간이 변경됩니다.</p>' }
     ],
-    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, aiEngine: 'Gemini', interval: 15, versionCode: 0, versionName: 'preview', portalId: 'sample', theme: 'system', categories: clone(DEFAULT_CATS), aiPrefer: 'gemini' }
+    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, aiEngine: 'Gemini', interval: 15, versionCode: 0, versionName: 'preview', ranges: { all: 7, categories: { work: 30, teach: 30 } }, portalId: 'sample', theme: 'system', categories: clone(DEFAULT_CATS), aiPrefer: 'gemini' }
   };
 
 
   // ---------- 브리지 래퍼 ----------
   const api = {
-    notices: () => DEMO ? demo.notices.slice() : JSON.parse(A.getNotices() || '[]'),
+    // 목록이 바뀌었을 때만 다시 받음 (공지가 많아도 가볍게)
+    notices: () => {
+      if (DEMO) return demo.notices.slice();
+      if (typeof A.getNoticesVersion === 'function') {
+        const v = A.getNoticesVersion();
+        if (v === api._nv && api._nc) return api._nc;
+        api._nv = v; api._nc = JSON.parse(A.getNotices() || '[]');
+        return api._nc;
+      }
+      return JSON.parse(A.getNotices() || '[]');
+    },
     notice: id => DEMO ? demo.notices.find(n => String(n.id) === String(id)) : JSON.parse(A.getNotice(String(id)) || 'null'),
     status: () => DEMO ? demo.status : JSON.parse(A.getStatus() || '{}'),
-    markRead: id => { if (DEMO) { const n = api.notice(id); if (n) n.read = true; } else A.markRead(String(id)); },
+    markRead: id => { if (DEMO) { const n = api.notice(id); if (n) n.read = true; } else { A.markRead(String(id)); const c = (api._nc || []).find(n => String(n.id) === String(id)); if (c) c.read = true; } },
     checkNow: () => DEMO ? toast('미리보기에서는 확인하지 않아요') : A.checkNow(),
     open: url => DEMO ? window.open(url, '_blank', 'noopener') : A.openExternal(url),
     // 포털 주소는 앱 안 포털 화면(로그인 유지)으로. 예전 앱이면 브라우저로
@@ -554,10 +587,19 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     if (state.tab === 'settings') renderSettings(); else renderList();
     // 다시 판단하는 동안은 몇 초마다 목록을 새로 그림
     clearTimeout(state.rjPoll);
-    if (state.status.rejudging) state.rjPoll = setTimeout(() => { if (!state.current && !chat.open && !rn.open && !refreshing) render(); }, 5000);
+    if (state.status.rejudging || state.status.aiPendingCount > 0) state.rjPoll = setTimeout(pollTick, 6000);
     if (anim) enter(mainItems(), anim);
   }
 
+  // AI가 다시 판단하는 동안: 목록이 실제로 바뀌었을 때만 다시 그림 (스크롤 위치 유지)
+  function pollTick() {
+    if (state.current || chat.open || rn.open || rg.open || refreshing) { state.rjPoll = setTimeout(pollTick, 6000); return; }
+    const before = api._nv;
+    api.notices();
+    if (api._nv !== before) { render(); return; }
+    state.status = api.status(); renderBanners();
+    if (state.status.rejudging || state.status.aiPendingCount > 0) state.rjPoll = setTimeout(pollTick, 6000);
+  }
   function renderTop() {
     const s = state.status;
     $('#htitle').textContent = { match: '알림', all: '전체 공지', settings: '설정' }[state.tab];
@@ -575,27 +617,22 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     else if (s.state === 'loginFailed') b.push(banner('good', '자동 로그인에 실패했어요.', 'openLoginTest', '과정 보기'));
     if (s.configured && !s.batteryExempt) b.push(banner('good', '배터리 최적화를 해제하면 밤에도 제때 확인해요.', 'requestBatteryExemption', '해제'));
     if (s.rejudging) b.push(banner('good', 'AI가 받아 둔 공지를 새 기준으로 다시 보고 있어요.'));
+    else if (s.aiEnabled && s.aiPendingCount > 0) b.push(banner('good', s.aiBlockedUntil > Date.now()
+      ? 'AI 한도가 풀리면 공지 ' + s.aiPendingCount + '개를 AI로 다시 볼게요.'
+      : 'AI가 공지 ' + s.aiPendingCount + '개를 차례로 다시 보고 있어요.'));
     if (state.update && !s.fromPlay) b.push(banner('info', '새 버전 ' + esc(state.update.versionName) + '이 나왔어요.', 'update', '설치'));
     const html = b.join('');
     if ($('#banners').innerHTML !== html) $('#banners').innerHTML = html;
   }
 
-  const MAX_ALL = 100, PER_CATEGORY = 10;   // Store.kt와 같음
-  // 알림 탭: 분류마다 가장 최근 10개 (알림 대상 + 확인 필요)
-  function matchList() {
-    const byCat = {};
-    state.notices.filter(n => n.notify || n.review).sort((a, b) => b.id - a.id).forEach(n => {
-      const k = n.category || 'none'; (byCat[k] = byCat[k] || []).length < PER_CATEGORY && byCat[k].push(n);
-    });
-    return Object.values(byCat).flat();
-  }
+  // 알림 탭: 분류 검색 범위 안의 알림 대상·확인 필요 / 전체 공지: 전체 공지 검색 범위 안 (범위 판단은 앱이 함)
+  const inMatch = n => n.inMatch !== undefined ? n.inMatch : (n.notify || n.review);
+  const inAll = n => n.inAll !== undefined ? n.inAll : true;
+  const matchList = () => state.notices.filter(inMatch);
   function filtered() {
-    if (state.tab === 'match') {
-      let list = matchList();
-      if (state.filter !== 'all') list = list.filter(n => n.category === state.filter);
-      return list.sort((a, b) => b.id - a.id);
-    }
-    return state.notices.slice().sort((a, b) => b.id - a.id).slice(0, MAX_ALL);   // 전체 공지: 최근 100개
+    let list = state.tab === 'match' ? matchList() : state.notices.filter(inAll);
+    if (state.tab === 'match' && state.filter !== 'all') list = list.filter(n => n.category === state.filter);
+    return list.sort((a, b) => b.id - a.id);
   }
   function cardHtml(n) {
     const facts = [];
@@ -608,9 +645,13 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       (facts.length ? '<div class="facts">' + facts.join('') + '</div>' : '') +
       '</button>';
   }
+  // 공지가 많으면 60개씩 나눠 그림 (아래로 내리면 이어서)
+  const CHUNK = 60;
+  let more = { list: [], shown: 0 }, moreObs = null;
   function listHtml() {
     const list = filtered();
-    if (list.length) return list.map(cardHtml).join('');
+    more = { list, shown: Math.min(CHUNK, list.length) };
+    if (list.length) return list.slice(0, more.shown).map(cardHtml).join('') + (more.shown < list.length ? '<div id="moreMark" style="height:1px"></div>' : '');
     return state.tab === 'match'
       ? '<div class="empty">' + ICON.bell + '<div>아직 알림 대상 공지가 없어요.<br>새 공지가 올라오면 바로 알려 드릴게요.</div></div>'
       : '<div class="empty">' + ICON.doc + '<div>아직 가져온 공지가 없어요.</div></div>';
@@ -626,6 +667,19 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       cats().map(c => chip(c.id, c.name, true)).join('') +
       '<button class="addcat" data-act="addCat" aria-label="분류 추가">' + PLUS + '</button></div>';
   }
+  function watchMore() {
+    if (moreObs) moreObs.disconnect();
+    const mark = document.getElementById('moreMark');
+    if (!mark || !('IntersectionObserver' in window)) return;
+    moreObs = new IntersectionObserver(es => {
+      if (!es.some(e => e.isIntersecting)) return;
+      const next = more.list.slice(more.shown, more.shown + CHUNK);
+      more.shown += next.length;
+      mark.insertAdjacentHTML('beforebegin', next.map(cardHtml).join(''));
+      if (more.shown >= more.list.length) { moreObs.disconnect(); mark.remove(); }
+    }, { rootMargin: '600px 0px' });
+    moreObs.observe(mark);
+  }
   function renderList() {
     let html = '';
     if (state.tab === 'match') html += segHtml();
@@ -633,6 +687,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     $('#main').innerHTML = html + '<div id="list">' + listHtml() + '</div>';
     const seg = $('#main .seg');
     if (seg) { seg.scrollLeft = keep; placePill(seg, false); }
+    watchMore();
   }
 
   function setFilter(f) {
@@ -649,6 +704,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     leave(list).then(() => {
       list.getAnimations().forEach(a => a.cancel());
       list.innerHTML = listHtml();
+      watchMore();
       enter(list.children, { dx: dir * 3, dy: 0, step: 10, dur: 220 });
     });
   }
@@ -680,6 +736,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     html += '<div class="sect">기능</div><div class="group">' +
       '<button class="row" data-act="openChat"><span class="k">개인 커스텀<span class="s">' + esc(cats().map(x => x.name).join(' · ')) + '</span></span>' +
         (!s.aiEnabled ? '<span class="v">키 필요</span>' : (s.aiBlockedUntil > Date.now() ? '<span class="v">한도 · ' + esc(whenText(s.aiBlockedUntil).replace(/^오늘 /, '')) + '까지</span>' : done(esc(s.aiEngine || '사용 중')))) + ICON.chev + '</button>' +
+      '<button class="row" data-act="openRange"><span class="k">검색 범위<span class="s">' + esc(rangeSummary()) + '</span></span>' + ICON.chev + '</button>' +
       row('확인 주기', '<div class="mseg" id="interval" role="radiogroup" aria-label="확인 주기"><span class="pill"></span>' +
         [15, 30, 60].map(m => '<button data-min="' + m + '" role="radio" aria-checked="' + (s.interval == m) + '"' + (s.interval == m ? ' class="on"' : '') + '>' + m + '분</button>').join('') + '</div>') +
       row('다크 모드', darkSwitch()) +
@@ -795,7 +852,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 
   // 네이티브에서 호출
   window.openNotice = id => openNotice(id);
-  window.onBack = () => { if (rn.open) { closeRename(); return true; } if (chat.open) { closeChat(); return true; } if (state.current) { closeNotice(); return true; } if (state.tab !== 'match') { switchTab('match'); return true; } return false; };
+  window.onBack = () => { if (rn.open) { closeRename(); return true; } if (rg.open) { closeRange(); return true; } if (chat.open) { closeChat(); return true; } if (state.current) { closeNotice(); return true; } if (state.tab !== 'match') { switchTab('match'); return true; } return false; };
   window.onAppResume = () => {
     if (chat.open) { state.status = api.status(); renderChat(); return; }   // API 키 입력 후 돌아왔을 때
     if (!state.current) render();
@@ -843,7 +900,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const ptr = $('#ptr'), ring = ptr.querySelector('circle'), ptrSvg = ptr.querySelector('svg');
   const PULL_MAX = 120, TRIGGER = 78;
   let startY = null, pull = 0, refreshing = false, buzzed = false;
-  const canPull = () => !state.current && !chat.open && !rn.open && !refreshing && window.scrollY <= 0;
+  const canPull = () => !state.current && !chat.open && !rn.open && !rg.open && !refreshing && window.scrollY <= 0;
   function setPull(d) {
     pull = d;
     const p = Math.min(d / TRIGGER, 1);
@@ -913,6 +970,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     else if (a === 'openChat') openChat();
     else if (a === 'addCat') openCatSheet('add');
     else if (a === 'resendChat') resendChat();
+    else if (a === 'openRange') openRange();
     else api.call(a);
   });
 
@@ -1260,6 +1318,60 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   rDef.onclick = () => { rInput.value = DEFAULT_NAME[rn.id] || ''; saveName(rInput.value); };
   $('#renameCancel').onclick = closeRename;
   $('#sheetBg').onclick = closeRename;
+
+  // ---------- 검색 범위 (전체 공지·분류마다 기간) ----------
+  const RANGE_LABEL = { 7: '일주일', 30: '한 달', 90: '3개월', 180: '6개월', 365: '1년' };
+  const RANGE_CHOICES = [7, 30, 90, 180, 365];
+  const RANGE_OK = DEMO || (!!A && typeof A.setRange === 'function');
+  function ranges() {
+    const r = state.status.ranges || {};
+    return { all: r.all || 7, categories: r.categories || {} };
+  }
+  const rangeOf = id => id === 'all' ? ranges().all : (ranges().categories[id] || 30);
+  function rangeSummary() {
+    if (!RANGE_OK) return '앱을 업데이트하면 쓸 수 있어요';
+    const cs = cats().map(c => rangeOf(c.id)), same = cs.every(v => v === cs[0]);
+    return '전체 공지 ' + RANGE_LABEL[rangeOf('all')] + ' · ' + (same && cs.length ? '분류 ' + RANGE_LABEL[cs[0]] : '분류별 설정');
+  }
+  function rangeRow(id, name, color) {
+    const cur = rangeOf(id);
+    return '<div class="rgrow"><div class="rgname">' + (color ? '<i style="--dot:' + color + '"></i>' : '') + esc(name) + '</div>' +
+      '<div class="mseg" data-range="' + esc(id) + '" role="radiogroup" aria-label="' + esc(name) + ' 검색 범위"><span class="pill"></span>' +
+      RANGE_CHOICES.map(d => '<button data-days="' + d + '" role="radio" aria-checked="' + (d === cur) + '"' + (d === cur ? ' class="on"' : '') + '>' + RANGE_LABEL[d] + '</button>').join('') +
+      '</div></div>';
+  }
+  function renderRange() {
+    $('#rangeBody').innerHTML =
+      '<div class="rgnote">공지를 얼마나 예전 것까지 찾아 보여 줄지 정해요. 범위를 넓히면 과거 공지를 확인할 때마다 조금씩 받아 와요.</div>' +
+      '<div class="group" style="margin-top:12px">' + rangeRow('all', '전체 공지', '') + cats().map(c => rangeRow(c.id, c.name, catColor(c.id))).join('') + '</div>';
+    document.querySelectorAll('#rangeBody .mseg').forEach(b => placePill(b, false));
+  }
+  const rg = { open: false };
+  function openRange() {
+    if (!RANGE_OK) { toast('앱을 업데이트하면 쓸 수 있어요'); return; }
+    state.status = api.status();
+    rg.open = true;
+    renderRange();
+    const p = $('#range'); p.scrollTop = 0; p.classList.add('open'); p.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('range-open');
+    enter($('#rangeBody').children, { base: 90, step: 16 });
+  }
+  function closeRange() {
+    rg.open = false;
+    const p = $('#range'); p.classList.remove('open'); p.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('range-open');
+    render();
+  }
+  $('#rangeBack').onclick = closeRange;
+  $('#range').addEventListener('click', e => {
+    const b = e.target.closest('[data-days]'); if (!b || b.classList.contains('on')) return;
+    const box = b.closest('[data-range]'), id = box.dataset.range, days = +b.dataset.days;
+    box.querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+    placePill(box, true);
+    if (DEMO) { const r = ranges(); if (id === 'all') r.all = days; else r.categories[id] = days; state.status.ranges = r; }
+    else { try { state.status.ranges = JSON.parse(A.setRange(id, days)); } catch (e) {} }
+    api._nv = null;   // 보이는 공지가 바뀌므로 다시 받기
+  });
 
   // ---------- 업데이트 확인 ----------
   function checkUpdate() {
