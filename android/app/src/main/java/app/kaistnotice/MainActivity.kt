@@ -225,6 +225,27 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun getUsage(): String = Ai.usageJson(ctx).toString()
 
+        /** 대화 모델 목록 (AI 회사의 모델 목록에서) → window.onChatModels({ok, models:[{id,name}]} | {ok:false, error}) */
+        @JavascriptInterface
+        fun listChatModels() {
+            Thread {
+                val res = try {
+                    JSONObject().put("ok", true).put("models", Ai.listChatModels(ctx))
+                } catch (e: Exception) {
+                    Store.diag(ctx, "ai: model list failed: ${e.message?.take(160)}")
+                    JSONObject().put("ok", false).put("error", if (e is Ai.AiException && e.code == 0) "연결하지 못했어요" else "목록을 받지 못했어요")
+                }
+                runOnUiThread { web.evaluateJavascript("window.onChatModels && window.onChatModels($res)", null) }
+            }.start()
+        }
+
+        /** 대화 모델 고르기 ("" = 자동) → 사용 한도 화면 데이터 */
+        @JavascriptInterface
+        fun setChatModel(id: String): String {
+            Ai.setChatChoice(ctx, id)
+            return Ai.usageJson(ctx).toString()
+        }
+
         /** 공지 목록이 바뀌었는지 (바뀌었을 때만 화면이 목록을 다시 받음) */
         @JavascriptInterface
         fun getNoticesVersion(): String = Store.getLong(ctx, "noticesVersion").toString() + ":" +

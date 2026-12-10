@@ -71,7 +71,9 @@ object ClaudeChat {
         val cur = cats.firstOrNull { it.id == catId } ?: return fail("분류를 찾을 수 없어요")
         val out = try {
             Ai.complete(ctx, system(cur, cats), msgs.map { (role, text) -> Ai.Msg(role, text.toString()) },
-                maxTokens = 800, json = false, claudeModel = MODEL)
+                maxTokens = 800, json = false,
+                claudeModel = if (Ai.provider(ctx) == Ai.Provider.CLAUDE) Ai.chatChoice(ctx).ifBlank { MODEL } else MODEL,
+                geminiModel = if (Ai.provider(ctx) == Ai.Provider.GEMINI) Ai.chatChoice(ctx).ifBlank { null } else null)
         } catch (e: Ai.AiException) {
             Store.diag(ctx, "chat: ${e.message?.take(200)}")
             if (e.code == 429 && e.until > 0L) {

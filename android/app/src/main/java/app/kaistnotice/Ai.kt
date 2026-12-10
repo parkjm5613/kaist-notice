@@ -79,7 +79,9 @@ object Ai {
         return JSONObject()
             .put("engine", p?.label ?: "")
             .put("judgeModel", when (p) { Provider.CLAUDE -> Classifier.DEFAULT_MODEL; Provider.GEMINI -> gemModel; else -> "" })
-            .put("chatModel", when (p) { Provider.CLAUDE -> ClaudeChat.MODEL; Provider.GEMINI -> gemModel; else -> "" })
+            .put("chatModel", chatModelLabel(ctx))
+            .put("chatChoice", chatChoice(ctx))
+            .put("chatDefault", when (p) { Provider.CLAUDE -> ClaudeChat.MODEL; Provider.GEMINI -> gemModel; else -> "" })
             .put("hasGemini", !Secrets.get(ctx, Secrets.GEMINI_KEY).isNullOrBlank())
             .put("hasClaude", !Secrets.get(ctx, Secrets.CLAUDE_KEY).isNullOrBlank())
             .put("blockedUntil", blockedUntil(ctx))
@@ -109,7 +111,8 @@ object Ai {
     }
 
     /** 시스템 지시 + 대화로 답 한 개를 받음. json=true면 JSON 하나만 달라고 요청 */
-    fun complete(ctx: Context, system: String, msgs: List<Msg>, maxTokens: Int, json: Boolean, claudeModel: String): String {
+    fun complete(ctx: Context, system: String, msgs: List<Msg>, maxTokens: Int, json: Boolean, claudeModel: String,
+                 geminiModel: String? = null): String {
         val until = blockedUntil(ctx)
         if (until > 0L) throw AiException(429, "rate limited (cached)", until, blockedDaily(ctx))
         val u = LongArray(2)      // [입력 토큰, 출력 토큰]
@@ -117,7 +120,7 @@ object Ai {
         try {
             val out = when (p) {
                 Provider.CLAUDE -> claude(Secrets.get(ctx, Secrets.CLAUDE_KEY)!!, claudeModel, system, msgs, maxTokens, u)
-                Provider.GEMINI -> gemini(ctx, Secrets.get(ctx, Secrets.GEMINI_KEY)!!, system, msgs, json, u)
+                Provider.GEMINI -> gemini(ctx, Secrets.get(ctx, Secrets.GEMINI_KEY)!!, system, msgs, json, u, geminiModel)
                 null -> throw AiException(-1, "no key")
             }
             recordUsage(ctx, u[0], u[1], limited = false)
@@ -125,6 +128,72 @@ object Ai {
         } catch (e: AiException) {
             if (e.code == 429) { block(ctx, p, e); recordUsage(ctx, 0, 0, limited = true) }
             throw e
+        }
+    }
+
+    // ---------- 대화 모델 선택 (사용 한도 화면) ----------
+    /** 고른 대화 모델 id. ""이면 자동 (Gemini: 공지 판단 모델과 같음, Claude: 기본 모델) */
+    fun chatChoice(ctx: Context): String = provider(ctx)?.let { Store.getStatus(ctx, "chatModel_${it.name}") } ?: ""
+    fun setChatChoice(ctx: Context, id: String) {
+        val p = provider(ctx) ?: return
+        val clean = id.trim().removePrefix("models/").take(80)
+        if (clean.isNotEmpty() && !Regex("[A-Za-z0-9._-]+").matches(clean)) return
+        Store.setStatus(ctx, "chatModel_${p.name}", clean)
+        Store.diag(ctx, "ai: chat model for ${p.label} = ${clean.ifBlank { "auto" }}")
+    }
+    /** 대화에 실제로 쓸 모델 (화면 표시용) */
+    fun chatModelLabel(ctx: Context): String = when (provider(ctx)) {
+        Provider.CLAUDE -> chatChoice(ctx).ifBlank { ClaudeChat.MODEL }
+        Provider.GEMINI -> chatChoice(ctx).ifBlank { Store.getStatus(ctx, "geminiModel").ifBlank { "자동 (최신 Flash)" } }
+        null -> ""
+    }
+
+    /** 지금 AI 키로 쓸 수 있는 대화용 모델 목록 [{id, name}] (각 회사의 모델 목록 API) */
+    fun listChatModels(ctx: Context): JSONArray {
+        val p = provider(ctx) ?: throw AiException(-1, "no key")
+        val out = JSONArray()
+        when (p) {
+            Provider.GEMINI -> {
+                val key = Secrets.get(ctx, Secrets.GEMINI_KEY)!!
+                val (code, text) = httpGet("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", mapOf("x-goog-api-key" to key))
+                if (code >= 400) throw AiException(code, "Gemini models HTTP $code: ${text.take(200)}")
+                val skip = Regex("embedding|image|tts|audio|live|robotics|computer-use|aqa|veo|imagen", RegexOption.IGNORE_CASE)
+                val arr = JSONObject(text).optJSONArray("models") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val m = arr.getJSONObject(i)
+                    val id = m.optString("name").removePrefix("models/")
+                    val methods = m.optJSONArray("supportedGenerationMethods")?.toString() ?: ""
+                    if (!id.startsWith("gemini") || "generateContent" !in methods || skip.containsMatchIn(id)) continue
+                    out.put(JSONObject().put("id", id).put("name", m.optString("displayName").ifBlank { id }))
+                }
+            }
+            Provider.CLAUDE -> {
+                val key = Secrets.get(ctx, Secrets.CLAUDE_KEY)!!
+                val (code, text) = httpGet("https://api.anthropic.com/v1/models?limit=100",
+                    mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01"))
+                if (code >= 400) throw AiException(code, "Claude models HTTP $code: ${text.take(200)}")
+                val arr = JSONObject(text).optJSONArray("data") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val m = arr.getJSONObject(i)
+                    out.put(JSONObject().put("id", m.optString("id")).put("name", m.optString("display_name").ifBlank { m.optString("id") }))
+                }
+            }
+        }
+        return out
+    }
+
+    private fun httpGet(url: String, headers: Map<String, String>): Pair<Int, String> {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 15_000; conn.readTimeout = 30_000
+            headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            val code = conn.responseCode
+            val text = (if (code >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            return code to text
+        } catch (e: java.io.IOException) {
+            throw AiException(0, "network: ${e.message}")
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -213,7 +282,9 @@ object Ai {
     private val gate = Any()
     @Volatile private var lastCallAt = 0L
 
-    private fun gemini(ctx: Context, key: String, system: String, msgs: List<Msg>, json: Boolean, u: LongArray): String {
+    /** preferred: 사용자가 고른 모델 (대화). 있으면 먼저 쓰고, 공지 판단용으로 기억한 모델은 바꾸지 않음 */
+    private fun gemini(ctx: Context, key: String, system: String, msgs: List<Msg>, json: Boolean, u: LongArray,
+                       preferred: String? = null): String {
         val contents = JSONArray()
         msgs.forEach {
             contents.put(JSONObject()
@@ -228,11 +299,12 @@ object Ai {
             .put("generationConfig", gen)
 
         val remembered = Store.getStatus(ctx, "geminiModel")
-        val order = (listOf(remembered) + GEMINI_MODELS).filter { it.isNotBlank() }.distinct()
+        val order = (listOf(preferred ?: "", remembered) + GEMINI_MODELS).filter { it.isNotBlank() }.distinct()
         var last: AiException? = null
         for (model in order) {
             try {
                 val out = geminiCall(key, model, req, u)
+                if (model == preferred) return out
                 if (model != remembered) {
                     Store.setStatus(ctx, "geminiModel", model)
                     Store.diag(ctx, "ai: gemini model = $model")

@@ -400,6 +400,14 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .uhero b { display: block; font-size: 17px; font-weight: 700; }
   .uhero span { font-size: 13.5px; color: var(--sub); }
   .row .v.mono { font-variant-numeric: tabular-nums; }
+  #usageBody { position: relative; }
+  /* 대화 모델 고르기 (아래로 펼쳐지는 목록) */
+  .row.pick .v { display: inline-flex; align-items: center; gap: 2px; color: var(--ink); font-weight: 600; }
+  .row.pick .v svg { width: 16px; height: 16px; color: var(--sub); transition: transform .2s ease; }
+  .row.pick.open .v svg { transform: rotate(180deg); }
+  #modelMenu { top: 0; right: 16px; left: auto; min-width: 220px; max-width: 86%; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; transform-origin: top right; }
+  #modelMenu .mname { display: block; font-size: 12px; font-weight: 500; color: var(--faint); margin-top: 2px; }
+  #modelMenu .mnote { padding: 12px; font-size: 13.5px; color: var(--sub); }
 </style>
 <section id="usage" aria-hidden="true">
   <div class="chtop">
@@ -1092,6 +1100,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     else if (a === 'resendChat') resendChat();
     else if (a === 'openRange') openRange();
     else if (a === 'openUsage') openUsage();
+    else if (a === 'pickModel') { $('#modelMenu').classList.contains('open') ? closeModelMenu() : openModelMenu(); }
     else if (a === 'resetCat') resetCat(state.filter, false);
     else if (a === 'restoreCat') resetCat(state.filter, true);
     else if (a === 'openStudio') api.open(act.dataset.url);
@@ -1550,7 +1559,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const ug = { open: false, timer: null };
   const nf = v => Number(v || 0).toLocaleString('ko-KR');
   function usageData() {
-    if (DEMO) return { engine: 'Gemini', judgeModel: 'gemini-3.8-flash', chatModel: 'gemini-3.8-flash', hasGemini: true, hasClaude: false,
+    if (DEMO) return { engine: 'Gemini', judgeModel: 'gemini-3.8-flash', chatModel: demo.usageChoice || 'gemini-3.8-flash', chatChoice: demo.usageChoice || '', chatDefault: 'gemini-3.8-flash', hasGemini: true, hasClaude: false,
       blockedUntil: state.status.aiBlockedUntil || 0, blockedDaily: false, resetAt: Date.now() + 5 * 3600e3,
       today: { req: 128, in: 214530, out: 18240, lim: 1 }, week: { req: 642, in: 1093210, out: 90321, lim: 3 }, pending: 4 };
     if (typeof A.getUsage === 'function') { try { return JSON.parse(A.getUsage()); } catch (e) {} }
@@ -1570,7 +1579,9 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     $('#usageBody').innerHTML =
       '<div class="group">' + hero + '</div>' +
       '<div class="sect">사용 중인 AI</div><div class="group">' +
-        r('AI', esc(u.engine)) + r('공지 판단 모델', esc(u.judgeModel || '-')) + r('대화 모델', esc(u.chatModel || '-')) + '</div>' +
+        r('AI', esc(u.engine)) + r('공지 판단 모델', esc(u.judgeModel || '-')) +
+        (MODEL_PICK ? '<button class="row pick" id="chatModelRow" data-act="pickModel"><span class="k">대화 모델</span><span class="v">' + esc(u.chatModel || '-') +
+          '<svg class="i" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></span></button>' : r('대화 모델', esc(u.chatModel || '-'))) + '</div>' +
       '<div class="sect">오늘 사용량' + (gem ? ' · ' + whenText(u.resetAt) + ' 초기화' : '') + '</div><div class="group">' +
         r('요청', nf(u.today.req) + '회') + r('입력 토큰', nf(u.today.in)) + r('출력 토큰', nf(u.today.out)) + r('한도에 도달한 횟수', nf(u.today.lim) + '회') + '</div>' +
       '<div class="sect">최근 7일</div><div class="group">' +
@@ -1578,8 +1589,58 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       '<div class="sect">검토 대기</div><div class="group">' + r('AI 검토를 기다리는 공지', nf(u.pending) + '개') + '</div>' +
       '<div class="group" style="margin-top:16px">' + (gem
         ? '<button class="row" data-act="openStudio" data-url="https://aistudio.google.com/rate-limit?timeRange=last-28-days"><span class="k">Google AI Studio에서 한도 보기</span>' + ICON.chev + '</button>'
-        : '<button class="row" data-act="openStudio" data-url="https://platform.claude.com/settings/billing"><span class="k">Claude Console에서 결제·사용량 보기</span>' + ICON.chev + '</button>') + '</div>';
+        : '<button class="row" data-act="openStudio" data-url="https://platform.claude.com/settings/billing"><span class="k">Claude Console에서 결제·사용량 보기</span>' + ICON.chev + '</button>') + '</div>' +
+      '<div class="pickmenu" id="modelMenu" role="listbox" aria-label="대화 모델"></div>';
   }
+
+  // ---------- 대화 모델 고르기 ----------
+  const MODEL_PICK = DEMO || (!!A && typeof A.listChatModels === 'function');
+  const mp = { models: null, engine: '' };
+  function modelMenuHtml() {
+    const u = usageData() || {};
+    if (!mp.models) return '<div class="mnote">모델 목록을 불러오는 중…</div>';
+    if (mp.models.error) return '<div class="mnote">' + esc(mp.models.error) + '</div>';
+    const cur = u.chatChoice || '';
+    const item = (id, label, sub) => '<button role="option" data-model="' + esc(id) + '"' + (id === cur ? ' class="on" aria-selected="true"' : '') + '>' +
+      '<span>' + esc(label) + (sub ? '<em class="mname" style="font-style:normal">' + esc(sub) + '</em>' : '') + '</span>' + CHECK + '</button>';
+    return item('', '자동', u.engine === 'Gemini' ? '공지 판단 모델과 같음' : (u.chatDefault || '')) +
+      mp.models.map(m => item(m.id, m.id, m.name && m.name !== m.id ? m.name : '')).join('');
+  }
+  function placeModelMenu() {
+    const row = $('#chatModelRow'), menu = $('#modelMenu'), body = $('#usageBody');
+    if (!row || !menu) return;
+    menu.style.top = (row.getBoundingClientRect().bottom - body.getBoundingClientRect().top - 4) + 'px';
+  }
+  function openModelMenu() {
+    const u = usageData() || {};
+    if (mp.engine !== u.engine) { mp.models = null; mp.engine = u.engine; }   // AI가 바뀌면 목록도 새로
+    $('#modelMenu').innerHTML = modelMenuHtml();
+    placeModelMenu();
+    $('#modelMenu').classList.add('open'); $('#chatModelRow').classList.add('open');
+    if (!mp.models) {
+      if (DEMO) setTimeout(() => window.onChatModels({ ok: true, models: [{ id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' }, { id: 'gemini-3.8-flash-lite', name: 'Gemini 3.8 Flash-Lite' }, { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash' }, { id: 'gemini-3.5-pro', name: 'Gemini 3.5 Pro' }, { id: 'gemini-flash-latest', name: 'Gemini Flash Latest' }] }), 500);
+      else A.listChatModels();
+    }
+  }
+  function closeModelMenu() { const m = $('#modelMenu'); if (m) m.classList.remove('open'); const r = $('#chatModelRow'); if (r) r.classList.remove('open'); }
+  window.onChatModels = res => {
+    mp.models = res && res.ok ? (res.models || []) : { error: (res && res.error) || '목록을 받지 못했어요' };
+    const m = $('#modelMenu');
+    if (m && m.classList.contains('open')) m.innerHTML = modelMenuHtml();
+  };
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('#modelMenu [data-model]');
+    if (b) {
+      e.stopPropagation();
+      const id = b.dataset.model;
+      if (DEMO) { demo.usageChoice = id; } else { try { A.setChatModel(id); } catch (x) {} }
+      closeModelMenu();
+      renderUsage();
+      toast(id ? '대화 모델을 ' + id + '로 바꿨어요' : '대화 모델을 자동으로 바꿨어요', 'ok');
+      return;
+    }
+    if (!e.target.closest || !e.target.closest('#modelMenu, #chatModelRow')) closeModelMenu();
+  }, true);
   function openUsage() {
     state.status = api.status();
     ug.open = true;
@@ -1595,7 +1656,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     }, 1000);
   }
   function closeUsage() {
-    ug.open = false; clearInterval(ug.timer);
+    ug.open = false; clearInterval(ug.timer); closeModelMenu();
     const p = $('#usage'); p.classList.remove('open'); p.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('usage-open');
     render();
