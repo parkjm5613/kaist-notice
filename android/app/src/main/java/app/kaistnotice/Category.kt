@@ -15,12 +15,16 @@ data class Category(
 ) {
     val isDefault: Boolean get() = this == DEFAULT
 
+    /** 이름을 뺀 판단 기준이 기본값과 같은지 */
+    val rulesDefault: Boolean
+        get() = criteria == DEFAULT.criteria && requirePaid == DEFAULT.requirePaid && keywords == DEFAULT.keywords
+
     fun toJson(): JSONObject = JSONObject()
         .put("name", name)
         .put("criteria", criteria)
         .put("requirePaid", requirePaid)
         .put("keywords", JSONArray(keywords))
-        .put("custom", !isDefault)
+        .put("custom", !rulesDefault)
 
     /** 사용자 키워드로 만든 정규식. 키워드가 없으면 null (기본 역할 키워드 사용) */
     fun keywordRegex(): Regex? {
@@ -31,6 +35,15 @@ data class Category(
     }
 
     companion object {
+        /** 알림 탭의 분류 버튼에 깨지지 않고 들어가는 최대 글자 수 */
+        const val NAME_MAX = 8
+
+        fun cleanName(s: String): String {
+            val t = s.replace(Regex("[\\p{Cntrl}]"), "").replace(Regex("\\s+"), " ").trim()
+            val cps = t.codePoints().limit(NAME_MAX.toLong()).toArray()
+            return String(cps, 0, cps.size).trim()
+        }
+
         val DEFAULT = Category(
             name = "교육 활동",
             criteria = "캠프·멘토링·교육 프로그램·수업에서 사용자가 가르치거나 돕는 쪽으로 참여하는 역할 모집 " +
@@ -42,7 +55,7 @@ data class Category(
         /** 저장값 또는 Claude가 준 값 → 검증된 Category. 이름이나 기준이 비면 null */
         fun parse(j: JSONObject?, fallback: Category = DEFAULT): Category? {
             if (j == null) return null
-            val name = j.optString("name").trim().take(12)
+            val name = cleanName(j.optString("name"))
             val criteria = j.optString("criteria").trim().take(800)
             if (name.isEmpty() || criteria.isEmpty()) return null
             val paid = when {

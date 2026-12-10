@@ -206,11 +206,19 @@ class MainActivity : Activity() {
             }.start()
         }
 
-        /** 두 번째 분류를 기본('교육 활동')으로 되돌림 */
+        /** 두 번째 분류의 판단 기준을 기본으로 되돌림 (이름은 그대로) */
         @JavascriptInterface
         fun resetCategory(): String {
-            Store.resetCategory(ctx)
-            Store.diag(ctx, "분류를 기본 설정으로 되돌림")
+            Store.setCategory(ctx, Category.DEFAULT.copy(name = Store.category(ctx).name))
+            Store.diag(ctx, "분류 기준을 기본 설정으로 되돌림")
+            return Store.category(ctx).toJson().toString()
+        }
+
+        /** 두 번째 분류 이름 바꾸기 (최대 Category.NAME_MAX 글자) */
+        @JavascriptInterface
+        fun setCategoryName(name: String): String {
+            val n = Category.cleanName(name)
+            if (n.isNotEmpty()) Store.setCategory(ctx, Store.category(ctx).copy(name = n))
             return Store.category(ctx).toJson().toString()
         }
 

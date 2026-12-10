@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KAIST 공지 알리미</title>
-<meta name="claude:search" content="안드로이드 앱 'KAIST 공지 알리미'의 화면입니다. 포털 공지 중 교내 근로와 유급 조교·튜터·멘토 모집만 골라 둥근 카드 목록으로 보여 주고, 누르면 공지 본문과 판단 근거를 보여 줍니다. 설정에서 Claude와 대화해 두 번째 분류의 이름과 찾는 기준을 바꿀 수 있습니다. 무채색 바탕에 떠 있는 하단 탭으로 알림 대상, 전체 공지, 설정을 오가며, 화면 전환마다 부드러운 움직임이 있고, 목록을 당겨서 새로고침하며 다크 모드를 켜고 끌 수 있습니다. 브라우저에서는 샘플 데이터로 미리보기됩니다.">
+<meta name="claude:search" content="안드로이드 앱 'KAIST 공지 알리미'의 화면입니다. 포털 공지 중 교내 근로와 유급 조교·튜터·멘토 모집만 골라 둥근 카드 목록으로 보여 주고, 누르면 공지 본문과 판단 근거를 보여 줍니다. 설정에서 Claude와 대화해 두 번째 분류의 찾는 기준을 바꾸고, 알림 탭에서 분류 이름을 꾹 눌러 바꿀 수 있습니다. 무채색 바탕에 떠 있는 하단 탭으로 알림, 전체 공지, 설정을 오가며, 화면 전환마다 부드러운 움직임이 있고, 목록을 당겨서 새로고침하며 다크 모드를 켜고 끌 수 있습니다. 브라우저에서는 샘플 데이터로 미리보기됩니다.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
 /* VOICE 차분한 생활 앱 · IDEA 잘 정리된 메모장 · PICTURE 카드 목록 자체
@@ -13,16 +13,16 @@
   --bg: #f4f4f5; --card: #ffffff; --soft: #f1f1f3; --line: #e7e7ea;
   --ink: #18181b; --sub: #52525b; --faint: #a1a1aa;
   --btn: #18181b; --btn-ink: #ffffff;
-  --work: #e8590c; --teach: #0c8599; --ok: #2f9e44; --warn: #e8590c; --bad: #e03131;
+  --work: #e8590c; --teach: #0c8599; --ok: #2f9e44; --warn: #e8590c; --bad: #e03131; --info: #1c7ed6;
   --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04); --seg-on: #ffffff;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme=light]) { --bg:#0b0b0d; --card:#17171a; --soft:#202024; --line:#2a2a2f; --ink:#f4f4f5; --sub:#b4b4bb; --faint:#71717a;
-    --btn:#f4f4f5; --btn-ink:#18181b; --work:#ff922b; --teach:#3bc9db; --shadow:none; --seg-on:#34343b; color-scheme: dark; }
+    --btn:#f4f4f5; --btn-ink:#18181b; --work:#ff922b; --teach:#3bc9db; --info:#4dabf7; --shadow:none; --seg-on:#34343b; color-scheme: dark; }
 }
 :root[data-theme=dark] { --bg:#0b0b0d; --card:#17171a; --soft:#202024; --line:#2a2a2f; --ink:#f4f4f5; --sub:#b4b4bb; --faint:#71717a;
-  --btn:#f4f4f5; --btn-ink:#18181b; --work:#ff922b; --teach:#3bc9db; --shadow:none; --seg-on:#34343b; color-scheme: dark; }
+  --btn:#f4f4f5; --btn-ink:#18181b; --work:#ff922b; --teach:#3bc9db; --info:#4dabf7; --shadow:none; --seg-on:#34343b; color-scheme: dark; }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); overflow-x: clip;
   font: 16px/1.5 "Pretendard Variable", Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
@@ -40,9 +40,11 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 <body>
 
 <style>
-  .top { padding: 22px 20px 6px; display: flex; align-items: flex-start; gap: 12px; }
+  .top { padding: 22px 20px 6px; display: flex; align-items: center; gap: 12px; min-height: 72px; }
   .top h1 { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 750; letter-spacing: -0.03em; flex: 1; }
-  .status { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--sub); margin-top: 6px; font-weight: 500; }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--sub); margin-top: 6px; font-weight: 500;
+    max-height: 22px; overflow: hidden; transition: opacity .22s ease, max-height .26s cubic-bezier(.25,.8,.25,1), margin-top .26s cubic-bezier(.25,.8,.25,1); }
+  .status.hide { opacity: 0; max-height: 0; margin-top: 0; }
   .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
   .status i { position: relative; }
   .status i.ok { background: var(--ok); }
@@ -58,8 +60,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 </style>
 <div class="top">
   <div style="flex:1">
-    <h1 id="htitle">알림 대상</h1>
-    <div class="status" id="hstatus"><i></i><span>확인 중</span></div>
+    <h1 id="htitle">알림</h1>
+    <div class="status hide" id="hstatus"><i></i><span>확인 중</span></div>
   </div>
   <button class="ibtn" id="refresh" aria-label="지금 확인">
     <svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg>
@@ -72,6 +74,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--sub); line-height: 1.45; }
   .banner .mk { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
   .banner.warn .mk { background: var(--warn); } .banner.bad .mk { background: var(--bad); } .banner.good .mk { background: var(--ok); }
+  .banner.info .mk { background: var(--info); }
   .banner span { flex: 1; }
   .sbtn { padding: 8px 12px; border-radius: 10px; background: var(--btn); color: var(--btn-ink); font-size: 13px; font-weight: 650; white-space: nowrap; flex: none; }
   .sbtn.ghost { background: var(--soft); color: var(--ink); }
@@ -83,8 +86,10 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   main { padding: 6px 16px 120px; }
   .seg { position: relative; display: flex; gap: 4px; padding: 4px; margin: 14px 0 4px; background: var(--soft); border-radius: 14px; }
   .seg .pill { top: 4px; bottom: 4px; border-radius: 10px; background: var(--seg-on); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .seg button { position: relative; z-index: 1; flex: 1; padding: 9px 4px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .25s ease; }
+  .seg button { position: relative; z-index: 1; flex: 1 1 auto; padding: 9px 8px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .25s ease; }
   .seg button.on { color: var(--ink); }
+  .seg button[data-long] { transition: color .25s ease, transform .2s ease; }
+  .seg button.pressing { transform: scale(.95); transition: color .25s ease, transform .48s ease; }
   /* 다크 모드 스위치: 둥근 사각형 트랙 + 같은 곡률의 손잡이, 안에 해/달 */
   .switch { --on: #18181b; position: relative; width: 48px; height: 26px; border-radius: 12px; background: var(--line); flex: none;
     transition: background-color .3s ease; }
@@ -139,7 +144,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 </style>
 <nav>
   <span class="pill"></span>
-  <button data-tab="match" class="on"><svg class="i" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>알림 대상<span id="unread"></span></button>
+  <button data-tab="match" class="on"><svg class="i" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>알림<span id="unread"></span></button>
   <button data-tab="all"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3.5"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>전체 공지</button>
   <button data-tab="settings"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>설정</button>
 </nav>
@@ -271,10 +276,34 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   .send:disabled { opacity: .2; cursor: default; }
   .send:active:not(:disabled) { transform: scale(.94); }
 </style>
+<style>
+  /* 분류 이름 바꾸기 (알림 탭에서 꾹 누르기) */
+  #sheetBg { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.28); opacity: 0; pointer-events: none; transition: opacity .26s ease; }
+  #sheetBg.open { opacity: 1; pointer-events: auto; }
+  #rename { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 31; max-width: 520px; margin: 0 auto; background: var(--card); border-radius: 22px;
+    padding: 18px 18px 14px; box-shadow: 0 12px 40px rgba(0,0,0,.18); transform: translateY(calc(100% + 24px)); transition: transform .32s cubic-bezier(.25,.8,.25,1); }
+  #rename.open { transform: none; }
+  .rhead { display: flex; align-items: center; justify-content: space-between; font-size: 16px; font-weight: 700; }
+  .rhead button { font-size: 13px; font-weight: 600; color: var(--sub); padding: 4px 2px; }
+  .rfield { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 0 14px; border-radius: 14px; background: var(--soft); }
+  .rfield input { flex: 1; border: 0; outline: none; background: none; color: var(--ink); font: inherit; font-size: 16px; font-weight: 600; padding: 13px 0; }
+  .rfield span { font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .rfield span.full { color: var(--work); }
+  .rbtns { display: flex; gap: 8px; margin-top: 12px; }
+  .rbtns .sbtn { flex: 1; padding: 13px; border-radius: 14px; font-size: 15px; }
+  .rbtns .sbtn:disabled { opacity: .35; }
+</style>
+<div id="sheetBg"></div>
+<section id="rename" aria-hidden="true" role="dialog" aria-label="분류 이름 바꾸기">
+  <div class="rhead"><span>이름 바꾸기</span><button id="renameDefault">기본 이름</button></div>
+  <label class="rfield"><input id="renameInput" type="text" enterkeyhint="done" autocomplete="off" spellcheck="false" aria-label="분류 이름"><span id="renameCount"></span></label>
+  <div class="rbtns"><button class="sbtn ghost" id="renameCancel">취소</button><button class="sbtn" id="renameSave">저장</button></div>
+</section>
+
 <section id="chat" aria-hidden="true">
   <div class="chtop">
     <button class="ibtn" id="chatBack" aria-label="설정으로"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <h2>Claude 판단</h2>
+    <h2>개인 커스텀</h2>
     <button class="sbtn ghost" id="chatReset">기본 설정</button>
   </div>
   <div id="chatScroll">
@@ -326,7 +355,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       { id: 9002, category: 'none', notify: false, read: true, title: '신입생 멘토링 프로그램 멘티 모집', dept: '학생상담센터', board: '행사공지', date: '2026.12.08 09:00:00', reason: '멘티(교육을 받는 쪽) 모집이라 제외', by: 'ai', paid: null, attachments: 0, html: '<p>신입생 멘티를 모집합니다.</p>' },
       { id: 9001, category: 'none', notify: false, read: true, title: '학술정보관 동계 운영시간 변경 안내', dept: '학술정보팀', board: '일반공지', date: '2026.12.07 14:22:00', reason: '키워드 사전필터 불통과', by: 'filter', paid: null, attachments: 0, html: '<p>동계 운영시간이 변경됩니다.</p>' }
     ],
-    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, interval: 15, versionCode: 0, versionName: '미리보기', portalId: 'sample', theme: 'system', category: Object.assign({}, DEFAULT_CAT) }
+    status: { configured: true, state: 'ok', session: 'ok', lastCheck: '2026-12-10 09:15:02', lastResult: '새 공지 3개 · 알림 1개', nextAlarm: '09:30', lastLogin: '2026-12-10 03:02:11 성공', batteryExempt: false, notifAllowed: true, aiEnabled: true, interval: 15, versionCode: 0, versionName: 'preview', portalId: 'sample', theme: 'system', category: Object.assign({}, DEFAULT_CAT) }
   };
 
 
@@ -452,7 +481,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 
   function renderTop() {
     const s = state.status;
-    $('#htitle').textContent = { match: '알림 대상', all: '전체 공지', settings: '설정' }[state.tab];
+    $('#htitle').textContent = { match: '알림', all: '전체 공지', settings: '설정' }[state.tab];
     let cls = 'warn', text = '설정이 필요해요';
     if (s.configured) {
       if (s.state === 'ok') { cls = 'ok'; text = '정상 작동 중' + (s.lastCheck ? ' · ' + shortDate(s.lastCheck.replace(/-/g, '.')) + ' 확인' : ''); }
@@ -461,6 +490,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     }
     $('#hstatus').innerHTML = '<i class="' + cls + '"></i><span>' + esc(text) + '</span>';
     $('#refresh').classList.toggle('hide', state.tab === 'settings');
+    $('#hstatus').classList.toggle('hide', state.tab !== 'settings');   // 작동 상태는 설정 탭에서만
   }
 
   function banner(kind, text, act, label) {
@@ -472,8 +502,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     if (!s.configured) b.push(banner('warn', '포털 계정과 인증 메일을 넣어야 시작돼요.', 'openSetup', '설정하기'));
     else if (s.state === 'blocked') b.push(banner('bad', '아이디나 비밀번호가 거부돼 자동 로그인을 멈췄어요.', 'openSetup', '다시 입력'));
     else if (s.state === 'loginFailed') b.push(banner('bad', '자동 로그인에 실패했어요.', 'openLoginTest', '과정 보기'));
-    if (s.configured && !s.batteryExempt) b.push(banner('warn', '배터리 최적화 예외를 켜면 밤에도 제때 확인해요.', 'requestBatteryExemption', '켜기'));
-    if (state.update && !s.fromPlay) b.push(banner('good', '새 버전 ' + esc(state.update.versionName) + '이 나왔어요.', 'update', '설치'));
+    if (s.configured && !s.batteryExempt) b.push(banner('warn', '배터리 최적화를 해제하면 밤에도 제때 확인해요.', 'requestBatteryExemption', '해제'));
+    if (state.update && !s.fromPlay) b.push(banner('info', '새 버전 ' + esc(state.update.versionName) + '이 나왔어요.', 'update', '설치'));
     const html = b.join('');
     if ($('#banners').innerHTML !== html) $('#banners').innerHTML = html;
   }
@@ -510,7 +540,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       const all = state.notices.filter(n => n.notify);
       const count = c => all.filter(n => c === 'all' || n.category === c).length;
       html += '<div class="seg"><span class="pill"></span>' + [['all', '전체'], ['work', '교내 근로'], ['teach', catName()]].map(([k, label]) =>
-        '<button class="' + (state.filter === k ? 'on' : '') + '" data-filter="' + k + '">' + esc(label) + '<em>' + count(k) + '</em></button>').join('') + '</div>';
+        '<button class="' + (state.filter === k ? 'on' : '') + '" data-filter="' + k + '"' + (k === 'teach' ? ' data-long="rename"' : '') + '>' + esc(label) + '<em>' + count(k) + '</em></button>').join('') + '</div>';
     }
     $('#main').innerHTML = html + '<div id="list">' + listHtml() + '</div>';
     placePill($('#main .seg'), false);
@@ -541,34 +571,31 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 
   function renderSettings() {
     const s = state.status, c = catNow();
-    const stateText = { ok: '정상', setup: '설정 필요', blocked: '로그인 멈춤', loginFailed: '자동 로그인 실패', error: '오류' }[s.state] || '확인 전';
     let html = '';
     html += '<div class="sect">상태</div><div class="group">' +
-      row('작동 상태', '<span class="v">' + stateText + '</span>') +
       row('마지막 확인', '<span class="v">' + esc(s.lastCheck || '-') + '</span>', esc(s.lastResult || '')) +
       row('다음 확인', '<span class="v">' + esc(s.nextAlarm || '-') + '</span>') +
       row('마지막 자동 로그인', '<span class="v">' + esc(s.lastLogin || '-') + '</span>') +
       '</div>';
-    html += '<div class="sect">화면</div><div class="group">' +
-      row('다크 모드', darkSwitch()) +
-      '</div>';
     html += '<div class="sect">계정 및 권한</div><div class="group">' +
       '<button class="row" data-act="openSetup"><span class="k">계정<span class="s">' +
         (s.configured ? esc(s.portalId) : '포털 아이디·비밀번호, 2차 인증 메일') + '</span></span>' +
-        (s.configured ? done('완료') + ICON.chev : '<span class="sbtn">설정</span>') + '</button>' +
+        (s.configured ? done('완료') : '<span class="sbtn">설정</span>') + '</button>' +
       row('알림 권한', s.notifAllowed ? done('허용됨') : todo('openNotificationSettings', '허용')) +
-      row('배터리 최적화 예외', s.batteryExempt ? done('켜짐') : todo('requestBatteryExemption', '켜기')) +
+      row('배터리 최적화', s.batteryExempt ? done('해제됨') : todo('requestBatteryExemption', '해제')) +
       '</div>';
-    html += '<div class="sect">개인 설정</div><div class="group">' +
-      '<button class="row" data-act="openChat"><span class="k">Claude 판단<span class="s">‘' + esc(c.name) + '’ 기준 바꾸기</span></span>' +
+    html += '<div class="sect">기능</div><div class="group">' +
+      '<button class="row" data-act="openChat"><span class="k">개인 커스텀<span class="s">‘' + esc(c.name) + '’ 기준 바꾸기</span></span>' +
         (s.aiEnabled ? done('사용 중') : '<span class="v">키 필요</span>') + ICON.chev + '</button>' +
       row('확인 주기', '<select id="interval" aria-label="확인 주기">' + [15, 30, 60].map(m => '<option value="' + m + '"' + (s.interval == m ? ' selected' : '') + '>' + m + '분</option>').join('') + '</select>') +
+      row('다크 모드', darkSwitch()) +
       '</div>';
     html += '<div class="sect">문제 해결</div><div class="group">' +
       tool('openLoginTest', '자동 로그인 과정') +
-      '<button class="row" data-act="toggleDiag" data-long><span class="k">기록</span>' + ICON.chev + '</button>' +
+      '<button class="row" data-act="toggleDiag" data-long="copy"><span class="k">기록</span>' + ICON.chev + '</button>' +
       '</div><div id="diagBox"></div>';
-    html += '<div class="ver">' + esc(s.versionName ? '버전 ' + s.versionName : '') + '</div>';
+    const ver = s.versionName ? (/^\d/.test(s.versionName) ? 'v' + s.versionName : s.versionName) : '';
+    html += '<div class="ver">' + esc(ver) + '</div>';
     $('#main').innerHTML = html;
     const sel = $('#interval');
     if (sel) sel.onchange = () => { if (DEMO) { toast('앱에서만 동작해요'); return; } A.setInterval(parseInt(sel.value, 10)); toast(sel.value + '분마다 확인할게요'); };
@@ -584,7 +611,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       return;
     }
     if (rowEl) rowEl.classList.add('open');
-    box.innerHTML = '<pre class="diag" data-long>' + esc(DEMO ? '(미리보기 기록)' : (A.getDiagnostics() || '기록 없음')) + '</pre>';
+    box.innerHTML = '<pre class="diag" data-long="copy">' + esc(DEMO ? '(미리보기 기록)' : (A.getDiagnostics() || '기록 없음')) + '</pre>';
     enter(box.children, { dy: 4 });
     toast('꾹 누르면 복사돼요');
   }
@@ -601,7 +628,11 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
     if (!t) return;
     lpCancel(); lpFired = false;
     t.classList.add('pressing');
-    lp = { t, x: e.clientX, y: e.clientY, h: setTimeout(() => { lpFired = true; t.classList.remove('pressing'); lp = null; copyDiag(); }, 550) };
+    const kind = t.dataset.long;
+    lp = { t, x: e.clientX, y: e.clientY, h: setTimeout(() => {
+      lpFired = true; t.classList.remove('pressing'); lp = null;
+      if (kind === 'rename') openRename(); else copyDiag();
+    }, kind === 'rename' ? 480 : 550) };
   });
   addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) lpCancel(); });
   addEventListener('pointerup', lpCancel);
@@ -657,7 +688,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
 
   // 네이티브에서 호출
   window.openNotice = id => openNotice(id);
-  window.onBack = () => { if (chat.open) { closeChat(); return true; } if (state.current) { closeNotice(); return true; } if (state.tab !== 'match') { switchTab('match'); return true; } return false; };
+  window.onBack = () => { if (rn.open) { closeRename(); return true; } if (chat.open) { closeChat(); return true; } if (state.current) { closeNotice(); return true; } if (state.tab !== 'match') { switchTab('match'); return true; } return false; };
   window.onAppResume = () => {
     if (chat.open) { state.status = api.status(); renderChat(); return; }   // API 키 입력 후 돌아왔을 때
     if (!state.current) render();
@@ -705,7 +736,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const ptr = $('#ptr'), ring = ptr.querySelector('circle'), ptrSvg = ptr.querySelector('svg');
   const PULL_MAX = 120, TRIGGER = 78;
   let startY = null, pull = 0, refreshing = false, buzzed = false;
-  const canPull = () => state.tab !== 'settings' && !state.current && !chat.open && !refreshing && window.scrollY <= 0;
+  const canPull = () => state.tab !== 'settings' && !state.current && !chat.open && !rn.open && !refreshing && window.scrollY <= 0;
   function setPull(d) {
     pull = d;
     const p = Math.min(d / TRIGGER, 1);
@@ -780,7 +811,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   const chat = { open: false, msgs: [], pending: null, arm: null };
   try { chat.msgs = JSON.parse(localStorage.getItem('kn-chat') || '[]') || []; } catch (e) { chat.msgs = []; }
   const saveChat = () => { try { localStorage.setItem('kn-chat', JSON.stringify(chat.msgs.slice(-40))); } catch (e) {} };
-  const SUGGEST = ['이름을 ‘조교·튜터’로 바꿔 줘', '보수가 없는 봉사 활동도 알려 줘', '연구실 학부생 연구원 모집으로 바꿔 줘', '지금 기준을 쉽게 설명해 줘'];
+  const SUGGEST = ['보수가 없는 봉사 활동도 알려 줘', '연구실 학부생 연구원 모집으로 바꿔 줘', '채점·실험 조교 모집만 알려 줘', '지금 기준을 쉽게 설명해 줘'];
   const CHECK = '<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const fmt = t => esc(String(t || '').replace(/\*\*(.+?)\*\*/g, '$1').trim());
   const input = $('#chatInput'), sendBtn = $('#chatSend'), scroller = $('#chatScroll');
@@ -872,11 +903,8 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   // 미리보기용 가짜 답
   function demoReply(t) {
     const cur = catNow();
-    if (/이름/.test(t)) {
-      const m = /[‘'"]([^’'"]+)[’'"]/.exec(t), name = m ? m[1] : '조교·튜터';
-      return { ok: true, text: '이름을 ‘' + name + '’로 바꿨어요. 기준과 키워드는 그대로예요. 다음 확인부터 적용돼요.',
-        applied: Object.assign({}, cur, { name, custom: true }) };
-    }
+    if (/봉사|보수/.test(t)) return { ok: true, text: '보수가 없는 활동도 알리도록 바꿨어요. 다음 확인부터 적용돼요.',
+      applied: Object.assign({}, cur, { requirePaid: false, custom: true }) };
     return { ok: true, text: '미리보기라 실제 Claude와 연결돼 있지 않아요. 앱에서는 이렇게 말하면 Claude가 기준을 정리해 바로 적용해요.' };
   }
 
@@ -890,7 +918,7 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
       return;
     }
     disarm();
-    if (DEMO) state.status.category = Object.assign({}, DEFAULT_CAT);
+    if (DEMO) state.status.category = Object.assign({}, DEFAULT_CAT, { name: catName() });
     else if (typeof A.resetCategory === 'function') { try { state.status.category = JSON.parse(A.resetCategory()); } catch (e) {} }
     chat.msgs = []; chat.pending = null; saveChat();
     renderChat();
@@ -903,6 +931,61 @@ html.theming, html.theming * { transition: background-color .35s ease, color .35
   input.addEventListener('input', () => { grow(); updateSend(); });
   sendBtn.onclick = () => sendChat(input.value);
   addEventListener('resize', () => { if (chat.open && document.activeElement === input) toBottom(false); });
+
+  // ---------- 분류 이름 바꾸기 (알림 탭의 분류 버튼을 꾹) ----------
+  const NAME_MAX = 8;   // 분류 버튼이 좁은 폰에서도 깨지지 않는 길이 (Category.NAME_MAX와 같음)
+  const rn = { open: false };
+  const rInput = $('#renameInput'), rSave = $('#renameSave');
+  const chars = v => [...v];
+  const cleanName = v => chars(v.replace(/[\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trimStart()).slice(0, NAME_MAX).join('');
+  function updateRename() {
+    const n = chars(rInput.value.trim()).length;
+    $('#renameCount').textContent = n + '/' + NAME_MAX;
+    $('#renameCount').classList.toggle('full', n >= NAME_MAX);
+    rSave.disabled = !n || rInput.value.trim() === catName();
+    $('#renameDefault').style.visibility = catName() === DEFAULT_CAT.name ? 'hidden' : 'visible';
+  }
+  function openRename() {
+    if (!DEMO && typeof A.setCategoryName !== 'function') { toast('앱을 업데이트하면 바꿀 수 있어요'); return; }
+    if (A && typeof A.haptic === 'function') A.haptic();
+    rn.open = true;
+    rInput.value = catName(); updateRename();
+    $('#sheetBg').classList.add('open');
+    const sh = $('#rename'); sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false');
+    setTimeout(() => { rInput.focus(); rInput.select(); }, RM ? 0 : 180);
+  }
+  function closeRename() {
+    rn.open = false; rInput.blur();
+    $('#sheetBg').classList.remove('open');
+    const sh = $('#rename'); sh.classList.remove('open'); sh.setAttribute('aria-hidden', 'true');
+  }
+  function saveName(name) {
+    name = cleanName(name).trim();
+    if (!name) return;
+    if (DEMO) state.status.category = Object.assign({}, catNow(), { name });
+    else { try { state.status.category = JSON.parse(A.setCategoryName(name)); } catch (e) { toast('바꾸지 못했어요'); return; } }
+    closeRename();
+    if (state.tab === 'match') {
+      const b = $('#main .seg button[data-filter="teach"]');
+      if (b) {
+        b.firstChild.textContent = catName();
+        placePill($('#main .seg'), true);
+        if (!RM) b.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 300, easing: 'ease' });
+      }
+      $('#list').querySelectorAll('.cat.teach').forEach(c => { c.textContent = catName(); });
+    }
+    toast('‘' + catName() + '’로 바꿨어요');
+  }
+  rInput.addEventListener('input', () => {
+    const v = cleanName(rInput.value);
+    if (v !== rInput.value) rInput.value = v;
+    updateRename();
+  });
+  rInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!rSave.disabled) saveName(rInput.value); } });
+  rSave.onclick = () => saveName(rInput.value);
+  $('#renameCancel').onclick = closeRename;
+  $('#sheetBg').onclick = closeRename;
+  $('#renameDefault').onclick = () => saveName(DEFAULT_CAT.name);
 
   // ---------- 업데이트 확인 ----------
   function checkUpdate() {

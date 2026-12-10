@@ -22,7 +22,7 @@ object ClaudeChat {
         return """너는 'KAIST 공지 알리미' 안드로이드 앱 안의 도우미다. 사용자는 KAIST 학부 1학년이다.
 이 앱은 KAIST 포털 공지를 주기적으로 읽어 두 종류의 공지가 올라오면 알림을 보낸다.
 1) 교내 근로 — 고정. 여기서 바꿀 수 없다.
-2) 사용자 지정 분류 — 이 대화로 이름과 기준을 바꿀 수 있다.
+2) 사용자 지정 분류 — 이 대화로 찾는 기준을 바꿀 수 있다. 이름은 사용자가 앱의 '알림' 탭에서 분류 이름을 꾹 눌러 직접 바꾸므로 여기서는 바꾸지 않는다.
 
 현재 2번 분류:
 - 이름: ${cur.name}
@@ -35,11 +35,11 @@ object ClaudeChat {
 할 일:
 - 사용자가 원하는 분류를 파악한다. 애매하면 한 번에 하나만 짧게 묻는다.
 - 의도가 분명해지면 답변 끝에 새 설정 전체를 아래 형식으로 한 번만 붙인다. 이 태그가 있으면 앱이 즉시 적용한다.
-<config>{"name":"분류 이름(2~10자)","criteria":"판단 기준","require_paid":true,"keywords":["키워드"]}</config>
+<config>{"criteria":"판단 기준","require_paid":true,"keywords":["키워드"]}</config>
 - criteria: 공지를 분류하는 AI가 읽을 구체적인 설명. 무엇을 포함하고 무엇을 제외하는지 적는다. 300자 이내.
 - require_paid: true면 보수가 확인된 것만, false면 무보수가 명시된 것만 제외.
 - keywords: 이 분류의 공지 제목·본문에 나올 구체적인 단어 5~15개. 흔한 단어(안내, 공지, 학생, 신청, 모집 등)는 넣지 않는다. 기존 기준을 조금 바꾸는 경우 기존 키워드 중 여전히 필요한 것도 넣는다. 빈 배열이면 위의 (기본) 키워드를 쓴다.
-- 이름만 바꾸는 요청이면 기준·보수 조건·키워드는 현재 값을 그대로 쓴다.
+- 이름을 바꿔 달라고 하면 config 없이, '알림' 탭에서 분류 이름을 꾹 누르면 바꿀 수 있다고 짧게 안내한다.
 - 교내 근로 분류, 확인 주기, 계정 같은 다른 설정은 여기서 바꿀 수 없다고 짧게 답한다.
 - 한국어로 2~4문장 이내로 간결하게 답한다. 마크다운 제목·표·굵은 글씨는 쓰지 않는다.
 - 설정을 적용했다면 무엇이 바뀌었는지 한 줄로 말하고, 새 기준은 다음 확인부터 적용된다고 알린다."""
@@ -116,11 +116,13 @@ object ClaudeChat {
         var applied: JSONObject? = null
         val m = CONFIG.find(text)
         if (m != null) {
-            val next = try { Category.parse(JSONObject(m.groupValues[1].trim()), cur) } catch (e: Exception) { null }
+            val next = try {
+                Category.parse(JSONObject(m.groupValues[1].trim()).put("name", cur.name), cur)
+            } catch (e: Exception) { null }
             if (next != null) {
                 Store.setCategory(ctx, next)
                 applied = Store.category(ctx).toJson()
-                Store.diag(ctx, "분류 변경 (Claude 대화): ${next.name} · 키워드 ${next.keywords.size}개")
+                Store.diag(ctx, "분류 기준 변경 (Claude 대화): 키워드 ${next.keywords.size}개")
             }
             text = text.replace(CONFIG, "")
         }
