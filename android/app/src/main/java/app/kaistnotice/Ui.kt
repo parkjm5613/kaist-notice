@@ -113,10 +113,11 @@ object Ui {
     private var barAnim: ValueAnimator? = null
 
     /**
-     * 다크 모드 스위치용: 화면(웹)이 0.26초 동안 섞이며 바뀌는 것에 맞춰
-     * 상태바·내비게이션바 배경도 같은 시간·곡선으로 섞고, 아이콘 색은 절반 지점에서 바꿈.
+     * 다크 모드 스위치용: 화면(웹)이 0.26초 동안 ease 곡선으로 섞이며 바뀌는 것에 맞춤.
+     * ease는 앞쪽에서 빨리 변해(절반 시간에 약 80%) 지연 없이 바로 시작하고,
+     * 아이콘 색은 색이 절반쯤 바뀌는 70ms 지점에서 바꿈.
      */
-    fun paintBarsAnimated(a: Activity, root: View, durationMs: Long = 260, delayMs: Long = 32) {
+    fun paintBarsAnimated(a: Activity, root: View, durationMs: Long = 240, delayMs: Long = 0, iconAtMs: Long = 70) {
         val from = (root.background as? ColorDrawable)?.color ?: bg(a)
         val to = bg(a)
         val dark = isDark(a)
@@ -132,7 +133,7 @@ object Ui {
             }
             start()
         }
-        root.postDelayed({ barIcons(a, dark) }, delayMs + durationMs / 2)
+        root.postDelayed({ barIcons(a, dark) }, delayMs + iconAtMs)
     }
 
     @Suppress("DEPRECATION")
