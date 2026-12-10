@@ -72,8 +72,7 @@ object ClaudeChat {
         val out = try {
             Ai.complete(ctx, system(cur, cats), msgs.map { (role, text) -> Ai.Msg(role, text.toString()) },
                 maxTokens = 800, json = false,
-                claudeModel = if (Ai.provider(ctx) == Ai.Provider.CLAUDE) Ai.chatChoice(ctx).ifBlank { MODEL } else MODEL,
-                geminiModel = if (Ai.provider(ctx) == Ai.Provider.GEMINI) Ai.chatChoice(ctx).ifBlank { null } else null)
+                claudeModel = Ai.claudeModel(ctx, MODEL), geminiModel = Ai.geminiChoice(ctx))
         } catch (e: Ai.AiException) {
             Store.diag(ctx, "chat: ${e.message?.take(200)}")
             if (e.code == 429 && e.until > 0L) {

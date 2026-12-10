@@ -79,9 +79,9 @@ object Ai {
         return JSONObject()
             .put("engine", p?.label ?: "")
             .put("judgeModel", when (p) { Provider.CLAUDE -> Classifier.DEFAULT_MODEL; Provider.GEMINI -> gemModel; else -> "" })
-            .put("chatModel", chatModelLabel(ctx))
-            .put("chatChoice", chatChoice(ctx))
-            .put("chatDefault", when (p) { Provider.CLAUDE -> ClaudeChat.MODEL; Provider.GEMINI -> gemModel; else -> "" })
+            .put("model", modelLabel(ctx))
+            .put("modelChoice", modelChoice(ctx))
+            .put("modelDefault", when (p) { Provider.CLAUDE -> "판단 ${Classifier.DEFAULT_MODEL} · 대화 ${ClaudeChat.MODEL}"; Provider.GEMINI -> gemModel; else -> "" })
             .put("hasGemini", !Secrets.get(ctx, Secrets.GEMINI_KEY).isNullOrBlank())
             .put("hasClaude", !Secrets.get(ctx, Secrets.CLAUDE_KEY).isNullOrBlank())
             .put("blockedUntil", blockedUntil(ctx))
@@ -131,20 +131,29 @@ object Ai {
         }
     }
 
-    // ---------- 대화 모델 선택 (사용 한도 화면) ----------
-    /** 고른 대화 모델 id. ""이면 자동 (Gemini: 공지 판단 모델과 같음, Claude: 기본 모델) */
-    fun chatChoice(ctx: Context): String = provider(ctx)?.let { Store.getStatus(ctx, "chatModel_${it.name}") } ?: ""
-    fun setChatChoice(ctx: Context, id: String) {
+    // ---------- 모델 선택 (사용 한도 화면, 공지 판단과 대화에 같이 씀) ----------
+    /** 고른 모델 id. ""이면 자동 (Gemini: 최신 Flash, Claude: 판단 Haiku · 대화 Sonnet) */
+    fun modelChoice(ctx: Context): String = provider(ctx)?.let {
+        Store.getStatus(ctx, "aiModel_${it.name}").ifBlank { Store.getStatus(ctx, "chatModel_${it.name}") }   // 예전: 대화 모델만
+    } ?: ""
+    fun setModelChoice(ctx: Context, id: String) {
         val p = provider(ctx) ?: return
         val clean = id.trim().removePrefix("models/").take(80)
         if (clean.isNotEmpty() && !Regex("[A-Za-z0-9._-]+").matches(clean)) return
-        Store.setStatus(ctx, "chatModel_${p.name}", clean)
-        Store.diag(ctx, "ai: chat model for ${p.label} = ${clean.ifBlank { "auto" }}")
+        Store.setStatus(ctx, "aiModel_${p.name}", clean)
+        Store.setStatus(ctx, "chatModel_${p.name}", "")
+        Store.diag(ctx, "ai: model for ${p.label} = ${clean.ifBlank { "auto" }}")
     }
-    /** 대화에 실제로 쓸 모델 (화면 표시용) */
-    fun chatModelLabel(ctx: Context): String = when (provider(ctx)) {
-        Provider.CLAUDE -> chatChoice(ctx).ifBlank { ClaudeChat.MODEL }
-        Provider.GEMINI -> chatChoice(ctx).ifBlank { Store.getStatus(ctx, "geminiModel").ifBlank { "자동 (최신 Flash)" } }
+    /** Claude로 보낼 모델 (고른 게 없으면 용도별 기본) */
+    fun claudeModel(ctx: Context, default: String): String =
+        if (provider(ctx) == Provider.CLAUDE) modelChoice(ctx).ifBlank { default } else default
+    /** Gemini에 먼저 쓸 모델 (고른 게 없으면 null = 자동) */
+    fun geminiChoice(ctx: Context): String? =
+        if (provider(ctx) == Provider.GEMINI) modelChoice(ctx).ifBlank { null } else null
+    /** 지금 쓰는 모델 (화면 표시용) */
+    fun modelLabel(ctx: Context): String = when (provider(ctx)) {
+        Provider.CLAUDE -> modelChoice(ctx).ifBlank { "자동" }
+        Provider.GEMINI -> modelChoice(ctx).ifBlank { Store.getStatus(ctx, "geminiModel").ifBlank { "자동 (최신 Flash)" } }
         null -> ""
     }
 

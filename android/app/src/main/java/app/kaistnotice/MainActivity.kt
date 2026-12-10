@@ -242,7 +242,7 @@ class MainActivity : Activity() {
         /** 대화 모델 고르기 ("" = 자동) → 사용 한도 화면 데이터 */
         @JavascriptInterface
         fun setChatModel(id: String): String {
-            Ai.setChatChoice(ctx, id)
+            Ai.setModelChoice(ctx, id)
             return Ai.usageJson(ctx).toString()
         }
 

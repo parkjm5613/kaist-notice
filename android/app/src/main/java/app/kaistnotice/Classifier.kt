@@ -56,7 +56,7 @@ undergrad_ok: 학부생 지원 불가(대학원생만 등)가 명시되면 false
         val engine = Ai.provider(ctx)?.label ?: ""
         val text = Ai.complete(ctx, systemPrompt(cats),
             listOf(Ai.Msg("user", "게시판: $board\n작성부서: $dept\n제목: $title\n\n본문:\n${body.take(4000)}")),
-            maxTokens = 400, json = true, claudeModel = DEFAULT_MODEL)
+            maxTokens = 400, json = true, claudeModel = Ai.claudeModel(ctx, DEFAULT_MODEL), geminiModel = Ai.geminiChoice(ctx))
         val m = Regex("\\{[\\s\\S]*\\}").find(text) ?: throw RuntimeException("AI reply is not JSON: ${text.take(120)}")
         val j = JSONObject(m.value)
         val id = j.optString("category", "none")
