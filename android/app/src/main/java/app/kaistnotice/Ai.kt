@@ -103,7 +103,8 @@ object Ai {
             } catch (e: AiException) {
                 last = e
                 // 모델이 없거나(404), 새 형식(AQ.) 키를 받지 않는 예전 모델(401)이면 다음 후보로
-                val skip = e.code == 404 || (e.code == 401 && e.message?.contains("ACCESS_TOKEN_TYPE_UNSUPPORTED") == true)
+                val skip = e.code == 404 || e.code == 500 || e.code == 503 ||
+                    (e.code == 401 && e.message?.contains("ACCESS_TOKEN_TYPE_UNSUPPORTED") == true)
                 if (!skip) throw e
                 Store.diag(ctx, "ai: gemini model unusable (${e.code}): $model")
             }
@@ -121,6 +122,7 @@ object Ai {
             }
             val (code, text) = post("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
                 mapOf("x-goog-api-key" to key), req, 120_000)
+            if ((code == 500 || code == 503) && !retried) { retried = true; Thread.sleep(2_500); continue }
             if (code == 429 && !retried) {
                 val delay = retryDelaySec(text)
                 if (delay in 1..45) { retried = true; Thread.sleep(delay * 1000L + 500); continue }
