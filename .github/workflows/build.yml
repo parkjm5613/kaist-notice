@@ -38,14 +38,13 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Signing key
+        id: sign
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then
-            echo "::error::KEYSTORE_B64 secret이 없습니다. README의 '서명 키' 단계를 확인하세요."
-            exit 1
-          fi
+          if [ -z "$KEYSTORE_B64" ]; then echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "$KEYSTORE_B64" | base64 -d > android/release.jks
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Build APK
         working-directory: android
@@ -53,10 +52,14 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           cp ../web/app.html app/src/main/assets/app.html
-          gradle assembleRelease --no-daemon \
-            -PuiUrl="${{ steps.urls.outputs.ui }}" \
-            -PapkUrl="${{ steps.urls.outputs.apk }}" \
-            -PbuildNumber="${{ github.run_number }}"
+          ARGS="-PuiUrl=${{ steps.urls.outputs.ui }} -PapkUrl=${{ steps.urls.outputs.apk }} -PbuildNumber=${{ github.run_number }}"
+          if [ "${{ steps.sign.outputs.ready }}" != "true" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "서명 키가 아직 없어 컴파일 확인만 합니다."
+            gradle assembleDebug --no-daemon $ARGS
+            echo "::error::컴파일 성공. 설치 파일을 만들려면 Settings > Secrets and variables > Actions 에 KEYSTORE_B64, KEYSTORE_PASSWORD 를 등록하세요."
+            exit 1
+          fi
+          gradle assembleRelease --no-daemon $ARGS
           cp app/build/outputs/apk/release/app-release.apk ../kaist-notice.apk
 
       - name: version.json
